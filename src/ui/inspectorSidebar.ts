@@ -127,7 +127,9 @@ export function mountInspectorSidebar(root: HTMLElement, store: GridStore): () =
     subB.textContent = `${stateB.symbol} Blue Stripe`;
 
     const touch = state.lastPointerType === 'touch';
-    hint.textContent = squinting
+    hint.textContent = state.placeholder
+      ? 'Preview — upload an image to start marking cells'
+      : squinting
       ? 'Squint preview — clicks inspect only'
       : state.filtersActive
         ? 'Experimental filters — clicks inspect only'
@@ -143,7 +145,7 @@ export function mountInspectorSidebar(root: HTMLElement, store: GridStore): () =
     delta.textContent = `ΔE ${cell.deltaE.toFixed(1)}`;
 
     setMarkDoneVisible(touch || state.readOnly);
-    markDone.disabled = state.readOnly || squinting || state.filtersActive;
+    markDone.disabled = state.readOnly || squinting || state.filtersActive || state.placeholder;
     markDone.textContent = state.readOnly ? 'Read-only' : done ? 'Undo' : 'Mark Done';
   }
 

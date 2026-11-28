@@ -2,37 +2,34 @@ import './styles/tokens.css';
 import './styles/main.css';
 
 import { createWorkerEngineClient } from './engine/pipelineClient';
-import { renderSampleScene } from './engine/sampleScenes';
 import { createGridStore } from './store/gridStore';
-import { mountDropZone, readImageElement } from './ui/dropZone';
+import { mountDropZone } from './ui/dropZone';
 import { mountGridCanvas } from './ui/gridCanvas';
 import { mountInspectorSidebar } from './ui/inspectorSidebar';
+import { loadPlaceholderImage } from './ui/placeholderImage';
 import { mountSettingsPopover } from './ui/settingsPopover';
 import { mountTopBar } from './ui/topBar';
 
 const client = createWorkerEngineClient();
 
-function sampleImage() {
-  return readImageElement(renderSampleScene('tree'));
-}
-
 async function boot(): Promise<void> {
-  const store = createGridStore({ client, sampleImage });
+  const store = createGridStore({ client, placeholderImage: () => loadPlaceholderImage() });
 
   // Resume the last project (image, settings, completed cells) before mounting
-  // the grid, so the first paint already matches the paper drawing. The sample
-  // scene is only loaded when no project exists.
+  // the grid, so the first paint already matches the paper drawing. This is a
+  // local, fast read, so it is awaited.
   const resumed = await store.resumeLastProject();
-  if (!resumed) {
-    const sample = sampleImage();
-    if (sample) await store.loadImage(sample, { name: 'Sample scene' });
-  }
 
   mountGridCanvas(document.body, store);
   mountInspectorSidebar(document.body, store);
   mountTopBar(document.body, store);
   mountSettingsPopover(document.body, store);
   mountDropZone(document.body, store);
+
+  // With no project, show the unsaved placeholder photograph. It is fetched
+  // after the interface is mounted so a slow network never delays the shell, and
+  // it never replaces an image the user loads in the meantime.
+  if (!resumed) void store.showPlaceholder();
 
   window.addEventListener('pagehide', () => {
     void (async () => {

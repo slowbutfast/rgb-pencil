@@ -125,7 +125,7 @@ function makeStore(options: {
     storage: new MemoryStorage(),
     locks: options.locks,
     channel: options.channel,
-    sampleImage: options.sample ? () => options.sample! : undefined,
+    placeholderImage: options.sample ? () => options.sample! : undefined,
     now: () => (clock += 1),
     randomId: () => `lock-project-${++idCounter}`,
     debounceMs: 5,

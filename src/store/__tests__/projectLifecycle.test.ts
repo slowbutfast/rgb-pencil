@@ -139,7 +139,7 @@ describe('project lifecycle', () => {
     expect([...state.completedCells].sort()).toEqual(['2,3', '4,5']);
   });
 
-  it('shows the sample scene only when no project exists and creates on first change', async () => {
+  it('creates a project lazily on the first change when none exists', async () => {
     const db = await makeDb();
     const { store } = makeStore(db);
     const sample = sampleBitmap(32, 24, 2);
@@ -232,12 +232,12 @@ describe('project lifecycle', () => {
     expect(bRecord.ok && bRecord.project.doneCount).toBe(1);
   });
 
-  it('deleting the open project falls back to the next one, then the sample', async () => {
+  it('deleting the open project falls back to the next one, then the placeholder', async () => {
     const db = await makeDb();
     const a = sampleBitmap(32, 24, 4);
     const b = sampleBitmap(32, 24, 9);
     const sample = sampleBitmap(24, 18, 12);
-    const { store } = makeStore(db, { sampleImage: () => sample });
+    const { store } = makeStore(db, { placeholderImage: () => sample });
 
     await store.loadImage(a, { name: 'a.png' });
     store.toggleCell(1, 1);
@@ -256,13 +256,14 @@ describe('project lifecycle', () => {
     await expect(store.deleteProject(bId)).resolves.toMatchObject({ ok: true });
     expect(store.getState().projectId).toBeNull();
     expect(store.getState().grid).not.toBeNull();
-    expect(store.getState().projectName).toBe('Sample scene');
+    expect(store.getState().placeholder).toBe(true);
+    expect(store.getState().projectName).toBeNull();
   });
 
   it('does not let an in-flight autosave recreate a deleted project', async () => {
     const db = await makeDb();
     const sample = sampleBitmap(24, 18, 23);
-    const { store } = makeStore(db, { sampleImage: () => sample });
+    const { store } = makeStore(db, { placeholderImage: () => sample });
     await store.loadImage(sampleBitmap(32, 24, 22), { name: 'pending.png' });
     store.toggleCell(0, 0);
     await store.flushNow();
@@ -482,7 +483,7 @@ describe('project lifecycle', () => {
       schemaVersion: SCHEMA_VERSION + 1,
     });
 
-    const { store } = makeStore(db, { sampleImage: () => sampleBitmap(24, 18, 3) });
+    const { store } = makeStore(db, { placeholderImage: () => sampleBitmap(24, 18, 3) });
     await store.loadImage(sampleBitmap(24, 18, 3), { name: 'Sample scene' });
     await expect(store.resumeLastProject()).resolves.toBe(false);
     expect(store.getState().projectId).toBeNull();

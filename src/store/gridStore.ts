@@ -112,7 +112,12 @@ export interface GridStoreOptions {
   debounceMs?: number;
   now?: () => number;
   randomId?: () => string;
-  sampleImage?: () => SourceImage | null;
+  /**
+   * Supplies the built-in placeholder photograph, shown unsaved and preview-only
+   * when there is no project. May be asynchronous; `null` or a rejection leaves
+   * the stage empty.
+   */
+  placeholderImage?: () => SourceImage | null | Promise<SourceImage | null>;
   persistStorage?: () => Promise<boolean> | null;
 }
 
@@ -141,6 +146,8 @@ export interface GridStoreState {
   saveError: string | null;
   memoryOnly: boolean;
   readOnly: boolean;
+  /** True while the unsaved built-in placeholder shows (preview-only). */
+  placeholder: boolean;
   projectId: string | null;
   projectName: string | null;
   projects: ProjectSummary[];
@@ -151,6 +158,8 @@ export interface GridStoreState {
 export interface LoadImageOptions {
   /** Uploaded file name; becomes the default project name. */
   name?: string;
+  /** Load the built-in placeholder: unsaved, no project, marking blocked. */
+  placeholder?: boolean;
 }
 
 export interface GridStore {
@@ -158,6 +167,8 @@ export interface GridStore {
   subscribe(listener: (state: GridStoreState) => void): () => void;
   resumeLastProject(): Promise<boolean>;
   loadImage(image: SourceImage, options?: LoadImageOptions): Promise<void>;
+  /** Show the placeholder if (and only if) no image is showing yet. */
+  showPlaceholder(): Promise<void>;
   resolveSameImage(choice: 'resume' | 'copy'): Promise<ActionResult>;
   openProject(id: string): Promise<ActionResult>;
   renameProject(id: string, name: string): Promise<ActionResult>;
@@ -320,6 +331,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     saveError: null,
     memoryOnly: false,
     readOnly: false,
+    placeholder: false,
     projectId: null,
     projectName: null,
     projects: [],
@@ -609,10 +621,11 @@ export function createGridStore(options: GridStoreOptions): GridStore {
   }
 
   function afterMutation(): void {
-    if (state.readOnly || state.sameImageOffer) return;
+    // The placeholder is never saved: settings changes only recompute the grid.
+    if (state.readOnly || state.sameImageOffer || state.placeholder) return;
     mutationChain = mutationChain
       .then(async () => {
-        if (state.readOnly || state.sameImageOffer) return;
+        if (state.readOnly || state.sameImageOffer || state.placeholder) return;
         const ready = await ensureProject();
         if (ready && projectId) autosave.schedule();
       })
@@ -701,6 +714,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     commit({
       settings,
       ...filterFields(cloneFilters(DEFAULT_FILTERS)),
+      placeholder: false,
       completedCells: new Set<string>(),
       projectId: id,
       projectName: loaded.project.name,
@@ -746,6 +760,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
       projectId: null,
       projectName: null,
       ...filterFields(cloneFilters(DEFAULT_FILTERS)),
+      placeholder: false,
       completedCells: new Set<string>(),
       readOnly: false,
       sameImageOffer: null,
@@ -762,13 +777,12 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     if (next) {
       await applyLoadedProject(next.id, false);
     } else {
-      const fallback = options.sampleImage?.() ?? null;
-      if (fallback) await loadImage(fallback, { name: 'Sample scene' });
+      await loadPlaceholder(true);
     }
     setNotice(
       next
         ? `This project was deleted in another tab. Opened “${next.name}”.`
-        : 'This project was deleted in another tab. Opened the sample scene.',
+        : 'This project was deleted in another tab.',
     );
   }
 
@@ -780,6 +794,23 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     }
   });
 
+  /**
+   * Load the placeholder through the injected seam. Failures are silent. Unless
+   * `force` is set, an image (or resumed project) that is already showing, or
+   * that arrived while the placeholder was downloading, is never replaced.
+   */
+  async function loadPlaceholder(force: boolean): Promise<void> {
+    let image: SourceImage | null = null;
+    try {
+      image = (await options.placeholderImage?.()) ?? null;
+    } catch {
+      image = null;
+    }
+    if (!image) return;
+    if (!force && (source !== null || state.grid !== null)) return;
+    await loadImage(image, { placeholder: true });
+  }
+
   async function loadImage(image: SourceImage, optionsForImage: LoadImageOptions = {}): Promise<void> {
     // Announce pending synchronously so the first paint after an upload or
     // sample selection shows "Updating…", matching the previous store contract.
@@ -790,7 +821,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     source = prepareWorkingBitmap(image);
     pendingName = optionsForImage.name
       ? projectNameFromFilename(optionsForImage.name)
-      : 'Sample scene';
+      : FALLBACK_PROJECT_NAME;
     jobToken += 1;
     client.invalidate?.();
     resetProjectFlags();
@@ -800,11 +831,14 @@ export function createGridStore(options: GridStoreOptions): GridStore {
       projectId: null,
       projectName: null,
       readOnly: false,
+      placeholder: optionsForImage.placeholder === true,
       sameImageOffer: null,
     });
 
     const ready = await recompute();
     if (!ready || !state.grid) return;
+    // The placeholder is an unsaved preview: no database lookup, no resume offer.
+    if (optionsForImage.placeholder) return;
 
     const db = await getDb();
     if (!db) {
@@ -853,6 +887,10 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     },
 
     loadImage,
+
+    async showPlaceholder() {
+      await loadPlaceholder(false);
+    },
 
     async resolveSameImage(choice) {
       const offer = state.sameImageOffer;
@@ -924,6 +962,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
           projectId: null,
           projectName: null,
           ...filterFields(cloneFilters(DEFAULT_FILTERS)),
+          placeholder: false,
           completedCells: new Set<string>(),
           readOnly: false,
           sameImageOffer: null,
@@ -933,8 +972,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
         if (next) {
           await applyLoadedProject(next.id, false);
         } else {
-          const fallback = options.sampleImage?.() ?? null;
-          if (fallback) await loadImage(fallback, { name: 'Sample scene' });
+          await loadPlaceholder(true);
         }
       }
       await refreshProjects();
@@ -943,6 +981,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
 
     async startNewDrawingFromImage() {
       if (state.readOnly) return { ok: false, reason: 'read-only' };
+      if (state.placeholder) return { ok: false, reason: 'no-project', message: 'Load an image first' };
       if (!source || !state.grid) {
         return { ok: false, reason: 'no-project', message: 'Load an image first' };
       }
@@ -950,7 +989,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
       const originalName = projectName ?? pendingName ?? FALLBACK_PROJECT_NAME;
 
       const settings = { ...DEFAULT_SETTINGS };
-      commit({ settings, ...filterFields(cloneFilters(DEFAULT_FILTERS)) });
+      commit({ settings, ...filterFields(cloneFilters(DEFAULT_FILTERS)), placeholder: false });
       const ready = await recompute();
       if (!ready || !state.grid) return { ok: false, reason: 'error' };
 
@@ -1005,7 +1044,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     },
 
     async exportProject() {
-      if (!source || !state.grid) {
+      if (!source || !state.grid || state.placeholder) {
         return { ok: false, message: 'Load an image before exporting a project' };
       }
       try {
@@ -1052,6 +1091,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
         commit({
           settings,
           ...filterFields(cloneFilters(DEFAULT_FILTERS)),
+          placeholder: false,
           projectId: projectId,
           projectName: projectName,
           completedCells: new Set<string>(),
@@ -1282,7 +1322,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     },
 
     toggleCell(col, row) {
-      if (state.readOnly || state.sameImageOffer || state.filtersActive) return;
+      if (state.readOnly || state.sameImageOffer || state.filtersActive || state.placeholder) return;
       const grid = state.grid;
       if (!grid) return;
       const coord = { col, row };
@@ -1296,7 +1336,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     },
 
     paintCell(col, row, done) {
-      if (state.readOnly || state.sameImageOffer || state.filtersActive) return;
+      if (state.readOnly || state.sameImageOffer || state.filtersActive || state.placeholder) return;
       const grid = state.grid;
       if (!grid) return;
       const coord = { col, row };

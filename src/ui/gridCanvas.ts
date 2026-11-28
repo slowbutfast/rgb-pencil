@@ -398,7 +398,7 @@ export function mountGridCanvas(root: HTMLElement, store: GridStore): () => void
     const hit = cellFromPointer(event);
     const mode = selectEffectiveMode(state);
     surface.style.cursor =
-      hit && mode !== 'squint' && !state.filtersActive ? 'crosshair' : 'default';
+      hit && mode !== 'squint' && !state.filtersActive && !state.placeholder ? 'crosshair' : 'default';
     if (!hit) {
       store.setHovered(null);
       return;
@@ -408,6 +408,7 @@ export function mountGridCanvas(root: HTMLElement, store: GridStore): () => void
       type !== 'touch' &&
       !state.readOnly &&
       !state.filtersActive &&
+      !state.placeholder &&
       mode !== 'squint'
     ) {
       const key = cellKey(hit.col, hit.row);
@@ -426,9 +427,15 @@ export function mountGridCanvas(root: HTMLElement, store: GridStore): () => void
     if (!hit) return;
 
     const mode = selectEffectiveMode(state);
-    if (type === 'touch' || state.readOnly || state.filtersActive || mode === 'squint') {
-      // Touch inspects only; read-only tabs, filtered previews, and the Squint
-      // preview ignore completion entirely.
+    if (
+      type === 'touch' ||
+      state.readOnly ||
+      state.filtersActive ||
+      state.placeholder ||
+      mode === 'squint'
+    ) {
+      // Touch inspects only; read-only tabs, filtered previews, the unsaved
+      // placeholder, and the Squint preview ignore completion entirely.
       pointerDown = false;
       store.setHovered(hit);
       return;
