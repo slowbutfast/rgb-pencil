@@ -1,0 +1,18 @@
+## 1. Test Scaffolding (TDD)
+
+- [ ] 1.1 Branch from `origin/master`, run `npm test` and `npm run build`, and record the baseline in `verification.md`
+- [ ] 1.2 Write failing dialog tests in `src/ui/__tests__/aboutDialog.test.ts` (open/close paths, ARIA, focus move/return/wrap, sections present, dispose)
+- [ ] 1.3 Write failing hint and copy-guard tests (empty-stage line, unchanged hint with a grid, forbidden-word scan of the dialog, hint constant, and `index.html`)
+
+## 2. Implementation
+
+- [ ] 2.1 Add the `About` button and the overlay/dialog markup (four sections, `Close` button, final copy from `design.md`) to `index.html`
+- [ ] 2.2 Implement `src/ui/aboutDialog.ts` (`mountAboutDialog(root)`: open/close, `aria-expanded`, Escape, backdrop, focus move/trap/return, dispose) and mount it in `src/main.ts`
+- [ ] 2.3 Add the dialog and backdrop styles to `src/styles/main.css` using existing tokens, with `z-index` above Settings, phone-width sizing, and reduced-motion handling
+- [ ] 2.4 Update `src/ui/topBar.ts` to show the best-photos line in the stage hint when no grid exists (exported constant), leaving the grid text unchanged
+
+## 3. Verification & Empirical Audit
+
+- [ ] 3.1 Run full regression and the build; list any changed pre-existing assertion with the reason
+- [ ] 3.2 Check in real Chromium (production build): desktop and phone open/close, Settings interplay, blocked-preview hint, screenshots saved to `evidence/`
+- [ ] 3.3 Sync the delta spec into `openspec/specs`, run `openspec validate --specs --strict`, and populate `verification.md` with the requirement adherence matrix and execution logs
