@@ -1,23 +1,10 @@
-import { exportGuidePdf, guideFilename } from '../engine/pdfExporter';
 import type { GridStore, GridStoreState } from '../store/gridStore';
 import {
   VIEW_MODE_LABELS,
   VIEW_MODE_ORDER,
-  type ExportOptions,
-  type MatchedGrid,
-  type PencilPalette,
   type ViewMode,
 } from '../types/pipeline';
 import { readImageFile } from './dropZone';
-
-export interface TopBarDependencies {
-  exportPdf?: (
-    grid: MatchedGrid,
-    palette: PencilPalette,
-    options: ExportOptions,
-  ) => Promise<Uint8Array>;
-  download?: (bytes: Uint8Array, filename: string) => void;
-}
 
 function element<T extends HTMLElement>(root: HTMLElement, name: string): T {
   const found = root.querySelector<T>(`[data-ui="${name}"]`);
@@ -25,31 +12,17 @@ function element<T extends HTMLElement>(root: HTMLElement, name: string): T {
   return found;
 }
 
-/** Trigger a browser download and revoke the Blob URL once the click is done. */
-export function downloadPdf(bytes: Uint8Array, filename: string): void {
-  const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.style.display = 'none';
-  // Keep the synthetic download click from bubbling to document-level
-  // handlers (which would close the Settings popover / dismiss UI).
-  anchor.addEventListener('click', (event) => event.stopPropagation());
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 /**
  * Floating top-bar pills: upload, progress readout, Reset, view toggle, and the
- * single Export PDF action (plus its dismissible inline error).
+ * save status, plus the stage hint and status/banner stack.
  */
+/** Shown in the stage hint slot while no image is loaded. */
+export const BEST_PHOTOS_HINT =
+  'Drop any image to begin · Best: high contrast, saturated colour, a bold subject';
+
 export function mountTopBar(
   root: HTMLElement,
   store: GridStore,
-  dependencies: TopBarDependencies = {},
 ): () => void {
   const progress = element(root, 'progress');
   const reset = element<HTMLButtonElement>(root, 'reset');
@@ -65,19 +38,8 @@ export function mountTopBar(
   const fileInput = element<HTMLInputElement>(root, 'file-input');
   const gridMeta = element(root, 'grid-meta');
 
-  const exportPdf = dependencies.exportPdf ?? exportGuidePdf;
-  const download = dependencies.download ?? downloadPdf;
-
   const pillGroups = root.querySelectorAll<HTMLElement>('.pill-group');
   const rightPill = pillGroups[pillGroups.length - 1] ?? element(root, 'top-bar');
-
-  const exportButton = document.createElement('button');
-  exportButton.type = 'button';
-  exportButton.className = 'btn';
-  exportButton.dataset.ui = 'export-pdf';
-  exportButton.textContent = 'Export PDF';
-  exportButton.disabled = true;
-  rightPill.appendChild(exportButton);
 
   const saveStatus = document.createElement('span');
   saveStatus.dataset.ui = 'save-status';
@@ -147,7 +109,6 @@ export function mountTopBar(
     return { line, text, dismiss };
   }
 
-  const exportLine = createInlineLine('export-error', 'Dismiss export error');
   const pipelineLine = createInlineLine('pipeline-error', 'Dismiss pipeline error');
 
   function bannerButton(
@@ -459,8 +420,6 @@ export function mountTopBar(
     if (active instanceof HTMLElement && topBar.contains(active)) active.blur();
   };
 
-  let busy = false;
-  let exportError: string | null = null;
   let pipelineDismissed = false;
   let lastStatus: GridStoreState['status'] = 'idle';
 
@@ -510,21 +469,6 @@ export function mountTopBar(
         `${Number(state.blurCells.toFixed(2))} cells`,
       );
     }
-    exportButton.disabled = busy || !grid || pending || state.filtersActive;
-    exportButton.textContent = busy ? 'Exporting…' : 'Export PDF';
-    exportButton.title = state.filtersActive
-      ? 'Disabled while experimental colour filters are active'
-      : !grid
-        ? 'Load an image before exporting'
-        : pending
-          ? 'Waiting for the current grid to finish'
-          : 'Export a printable drawing guide';
-
-    const showExportError = exportError !== null;
-    exportLine.line.hidden = !showExportError;
-    exportLine.line.style.display = showExportError ? 'flex' : 'none';
-    exportLine.text.textContent = exportError ?? '';
-
     if (state.status === 'error' && lastStatus !== 'error') pipelineDismissed = false;
     lastStatus = state.status;
     const showPipelineError = state.status === 'error' && !pipelineDismissed;
@@ -534,7 +478,7 @@ export function mountTopBar(
 
     // An empty status stack must not contribute a flex gap, otherwise the
     // no-banner layout would shift the grid by a few pixels.
-    statusStack.style.display = showExportError || showPipelineError ? 'flex' : 'none';
+    statusStack.style.display = showPipelineError ? 'flex' : 'none';
 
     renderBanners(state);
 
@@ -544,7 +488,8 @@ export function mountTopBar(
         'Click (or drag) cells to mark done / undo · Drop any image';
       gridMeta.hidden = false;
     } else {
-      gridMeta.hidden = true;
+      gridMeta.textContent = BEST_PHOTOS_HINT;
+      gridMeta.hidden = false;
     }
   }
 
@@ -565,30 +510,6 @@ export function mountTopBar(
       clearSampleSelection();
       void store.loadImage(image, { name: file.name });
     });
-  };
-
-  const onExport = async (): Promise<void> => {
-    const state = store.getState();
-    if (busy || !state.grid || state.status === 'pending' || state.filtersActive) return;
-
-    busy = true;
-    exportError = null;
-    render(store.getState());
-
-    try {
-      const bytes = await exportPdf(state.grid, state.grid.palette, state.exportOptions);
-      download(bytes, guideFilename(state.grid.cols, state.grid.rows));
-    } catch (error) {
-      exportError = error instanceof Error ? error.message : 'PDF export failed';
-    } finally {
-      busy = false;
-      render(store.getState());
-    }
-  };
-
-  const onDismissError = (): void => {
-    exportError = null;
-    render(store.getState());
   };
 
   const onDismissPipelineError = (): void => {
@@ -621,8 +542,6 @@ export function mountTopBar(
   window.addEventListener('blur', releasePeek);
   topBar.addEventListener('click', onTopBarPointerClick);
   fileInput.addEventListener('change', onUpload);
-  exportButton.addEventListener('click', onExport);
-  exportLine.dismiss.addEventListener('click', onDismissError);
   pipelineLine.dismiss.addEventListener('click', onDismissPipelineError);
 
   const unsubscribe = store.subscribe(render);
@@ -658,10 +577,7 @@ export function mountTopBar(
     if (pendingBlurFrame !== null) cancelAnimationFrame(pendingBlurFrame);
     pendingBlurFrame = null;
     fileInput.removeEventListener('change', onUpload);
-    exportButton.removeEventListener('click', onExport);
-    exportLine.dismiss.removeEventListener('click', onDismissError);
     pipelineLine.dismiss.removeEventListener('click', onDismissPipelineError);
-    exportButton.remove();
     saveStatus.remove();
     bannerStack.remove();
   };

@@ -48,6 +48,9 @@
           </div>
           <div class="divider"></div>
           <button class="btn" id="btnSettings" title="Grid &amp; contrast settings" data-ui="settings-trigger">Settings</button>
+          <div class="divider"></div>
+          <button class="btn" id="btnAbout" type="button" title="About this tool and which photos work best"
+                  aria-haspopup="dialog" aria-expanded="false" data-ui="about-trigger">About</button>
         </div>
       </div>
 
@@ -158,6 +161,41 @@
         <div class="legend-line" data-ui="legend-line"><span class="legend-sym">■</span> Solid Black</div>
       </div>
     </aside>
+  </div>
+
+  <!-- About dialog: closed by default -->
+  <div class="about-overlay" id="aboutOverlay" data-ui="about-overlay" hidden>
+    <div class="about-dialog" role="dialog" aria-modal="true" aria-labelledby="aboutTitle" data-ui="about-dialog">
+      <div class="about-head">
+        <h2 class="about-title" id="aboutTitle">About RGB Pencil Grid</h2>
+        <button class="btn" type="button" data-ui="about-close">Close</button>
+      </div>
+
+      <h3 class="about-label">What this does</h3>
+      <p>Your photo becomes a grid of cells. Each cell is three stripes — red, green, and blue — shaded in one of five states with coloured pencils. Side by side, the stripes blend optically into the cell's colour.</p>
+
+      <h3 class="about-label">Photos that work best</h3>
+      <ul>
+        <li><strong>High contrast</strong></li>
+        <li><strong>Saturated colour</strong> (warm yellows and oranges, bright primaries)</li>
+        <li>A bold, simple <strong>silhouette</strong></li>
+        <li>A dark or plain background — a lit subject on black is ideal</li>
+      </ul>
+
+      <h3 class="about-label">Photos that are harder</h3>
+      <ul>
+        <li>Soft <strong>mid-tone</strong> gradients such as skin, fur, or overcast sky come out muddy</li>
+        <li>Fine detail such as faces, whiskers, or text is averaged away at the default grid width</li>
+      </ul>
+
+      <h3 class="about-label">Tips</h3>
+      <ul>
+        <li>Raise <strong>Contrast Boost</strong> for flat photos</li>
+        <li>Crop tight on the subject</li>
+        <li>Switch to <strong>Squint</strong> to judge the result before you start drawing</li>
+        <li>A wider grid keeps more detail but means more cells to draw, and it locks once you mark your first cell</li>
+      </ul>
+    </div>
   </div>
 
   <script type="module" src="/src/main.ts"></script>

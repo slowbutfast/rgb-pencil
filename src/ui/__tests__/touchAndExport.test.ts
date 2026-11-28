@@ -11,8 +11,7 @@ import {
 } from '../../types/pipeline';
 import { mountGridCanvas } from '../gridCanvas';
 import { mountInspectorSidebar } from '../inspectorSidebar';
-import { mountSettingsPopover } from '../settingsPopover';
-import { downloadPdf, mountTopBar } from '../topBar';
+import { mountTopBar } from '../topBar';
 
 class MemoryStorage implements StorageLike {
   readonly map = new Map<string, string>();
@@ -270,20 +269,8 @@ describe('Touch interaction', () => {
   });
 });
 
-describe('Export PDF button', () => {
-  it('is disabled before any grid exists', () => {
-    loadShell();
-    const store = createGridStore({ client: fixedClient(), storage: new MemoryStorage() });
-    disposers.push(mountTopBar(document.body, store));
-
-    const button = document.querySelector<HTMLButtonElement>('[data-ui="export-pdf"]')!;
-    expect(button).not.toBeNull();
-    expect(button.disabled).toBe(true);
-    expect(button.textContent).toBe('Export PDF');
-    expect(button.closest('.pill-group')).toBe(document.querySelectorAll('.pill-group')[1]);
-  });
-
-  it('is disabled and captions the readout while a run is pending', async () => {
+describe('Progress readout', () => {
+  it('captions the readout while a run is pending', async () => {
     loadShell();
     let resolveGrid!: (grid: MatchedGrid) => void;
     const pendingClient: EngineClient = {
@@ -296,69 +283,14 @@ describe('Export PDF button', () => {
     const loading = store.loadImage(sourceImage());
     disposers.push(mountTopBar(document.body, store));
 
-    const button = document.querySelector<HTMLButtonElement>('[data-ui="export-pdf"]')!;
     expect(store.getState().status).toBe('pending');
     await vi.waitFor(() => expect(typeof resolveGrid).toBe('function'));
-    expect(button.disabled).toBe(true);
     expect(document.querySelector('[data-ui="progress"]')?.textContent).toBe('Updating…');
 
     resolveGrid(makeGrid(56, 42));
     await loading;
 
-    expect(button.disabled).toBe(false);
     expect(document.querySelector('[data-ui="progress"]')?.textContent).toBe('0 / 2352 done');
-  });
-
-  it('shows a busy label while exporting and downloads the named PDF', async () => {
-    loadShell();
-    const store = await makeStore();
-    let finishExport!: (bytes: Uint8Array) => void;
-    const exportPdf = vi.fn(
-      () =>
-        new Promise<Uint8Array>((resolve) => {
-          finishExport = resolve;
-        }),
-    );
-    const download = vi.fn();
-    disposers.push(mountTopBar(document.body, store, { exportPdf, download }));
-
-    const button = document.querySelector<HTMLButtonElement>('[data-ui="export-pdf"]')!;
-    button.click();
-    await vi.waitFor(() => expect(button.textContent).toBe('Exporting…'));
-    expect(button.disabled).toBe(true);
-    expect(download).not.toHaveBeenCalled();
-
-    finishExport(new Uint8Array([1, 2, 3]));
-    await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1));
-    expect(download).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), 'rgb-pencil-guide-56x42.pdf');
-    expect(button.textContent).toBe('Export PDF');
-    expect(button.disabled).toBe(false);
-  });
-
-  it('shows one dismissible inline error on failure without touching the grid', async () => {
-    loadShell();
-    const store = await makeStore();
-    store.toggleCell(1, 1);
-    const before = store.getState();
-    const exportPdf = vi.fn().mockRejectedValue(new Error('render exploded'));
-    const download = vi.fn();
-    disposers.push(mountTopBar(document.body, store, { exportPdf, download }));
-
-    const button = document.querySelector<HTMLButtonElement>('[data-ui="export-pdf"]')!;
-    const error = document.querySelector<HTMLElement>('[data-ui="export-error"]')!;
-    expect(error.hidden).toBe(true);
-
-    button.click();
-    await vi.waitFor(() => expect(error.hidden).toBe(false));
-    expect(error.textContent).toContain('render exploded');
-    expect(button.disabled).toBe(false);
-    expect(download).not.toHaveBeenCalled();
-    expect(store.getState().grid).toBe(before.grid);
-    expect([...store.getState().completedCells]).toEqual([...before.completedCells]);
-    expect(document.querySelector('[data-ui="progress"]')?.textContent).toBe('1 / 2352 done');
-
-    document.querySelector<HTMLElement>('[data-ui="export-error-dismiss"]')!.click();
-    expect(error.hidden).toBe(true);
   });
 });
 
@@ -406,101 +338,5 @@ describe('Pipeline error line', () => {
     document.querySelector<HTMLElement>('[data-ui="pipeline-error-dismiss"]')!.click();
     expect(line.hidden).toBe(true);
     expect(line.style.display).toBe('none');
-  });
-});
-
-describe('Export options', () => {
-  it('defaults to A4, no template, and a 6 mm cell', async () => {
-    loadShell();
-    const store = await makeStore();
-    disposers.push(mountSettingsPopover(document.body, store));
-
-    const pageSize = document.querySelector<HTMLSelectElement>('[data-ui="page-size"]')!;
-    const template = document.querySelector<HTMLInputElement>('[data-ui="template-toggle"]')!;
-    const cell = document.querySelector<HTMLInputElement>('[data-ui="template-mm"]')!;
-
-    expect(pageSize.value).toBe('a4');
-    expect(template.checked).toBe(false);
-    expect(cell.value).toBe('6');
-    expect(store.getState().exportOptions).toEqual({
-      pageSize: 'a4',
-      includeTemplate: false,
-      templateCellMm: 6,
-    });
-  });
-
-  it('writes changed options back to the store', async () => {
-    loadShell();
-    const store = await makeStore();
-    disposers.push(mountSettingsPopover(document.body, store));
-
-    const pageSize = document.querySelector<HTMLSelectElement>('[data-ui="page-size"]')!;
-    pageSize.value = 'letter';
-    pageSize.dispatchEvent(new Event('change', { bubbles: true }));
-
-    const template = document.querySelector<HTMLInputElement>('[data-ui="template-toggle"]')!;
-    template.checked = true;
-    template.dispatchEvent(new Event('change', { bubbles: true }));
-
-    const cell = document.querySelector<HTMLInputElement>('[data-ui="template-mm"]')!;
-    cell.value = '9';
-    cell.dispatchEvent(new Event('input', { bubbles: true }));
-
-    expect(store.getState().exportOptions).toEqual({
-      pageSize: 'letter',
-      includeTemplate: true,
-      templateCellMm: 9,
-    });
-    expect(document.querySelector('[data-ui="template-mm-value"]')?.textContent).toBe('9 mm');
-  });
-});
-
-describe('downloadPdf', () => {
-  it('creates and revokes a Blob URL around a hidden anchor click', async () => {
-    const createObjectURL = vi.fn((_blob: Blob) => 'blob:rgb-pencil');
-    const revokeObjectURL = vi.fn();
-    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
-    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true });
-
-    let clicked: HTMLAnchorElement | null = null;
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      clicked = this;
-    });
-
-    downloadPdf(new Uint8Array([1, 2, 3]), 'rgb-pencil-guide-56x42.pdf');
-
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
-    const blob = createObjectURL.mock.calls[0]![0] as Blob;
-    expect(blob.type).toBe('application/pdf');
-    expect(clicked).not.toBeNull();
-    expect(clicked!.download).toBe('rgb-pencil-guide-56x42.pdf');
-    expect(clicked!.href).toContain('blob:rgb-pencil');
-    expect(document.body.contains(clicked!)).toBe(false);
-
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:rgb-pencil');
-  });
-
-  it('stops the synthetic download click from reaching document handlers', () => {
-    Object.defineProperty(URL, 'createObjectURL', {
-      value: () => 'blob:rgb-pencil',
-      configurable: true,
-    });
-    Object.defineProperty(URL, 'revokeObjectURL', {
-      value: () => {},
-      configurable: true,
-    });
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      this.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    });
-
-    const onDocumentClick = vi.fn();
-    document.addEventListener('click', onDocumentClick);
-    downloadPdf(new Uint8Array([1, 2, 3]), 'rgb-pencil-guide-56x42.pdf');
-    document.removeEventListener('click', onDocumentClick);
-
-    expect(onDocumentClick).not.toHaveBeenCalled();
   });
 });

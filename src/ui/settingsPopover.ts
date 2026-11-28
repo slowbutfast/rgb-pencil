@@ -5,7 +5,6 @@ import {
   isDefaultFilters,
   presetKeyForFilters,
   type MatchMetric,
-  type PageSize,
   type PaletteKey,
 } from '../types/pipeline';
 
@@ -143,57 +142,6 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
   const contrastRow = contrastInput.closest('.setting-row');
   if (contrastRow?.parentElement) contrastRow.parentElement.insertBefore(confirmRow, contrastRow.nextSibling);
   else popover.appendChild(confirmRow);
-
-  // --- Export options (Change 2, kept inside the same popover) --------------
-  const pageSizeRow = document.createElement('div');
-  pageSizeRow.className = 'setting-row';
-  const pageSizeHead = document.createElement('div');
-  pageSizeHead.className = 'setting-head';
-  const pageSizeLabel = document.createElement('span');
-  pageSizeLabel.textContent = 'Page Size';
-  pageSizeHead.appendChild(pageSizeLabel);
-  const pageSizeInput = document.createElement('select');
-  pageSizeInput.dataset.ui = 'page-size';
-  for (const [value, label] of [
-    ['a4', 'A4'],
-    ['letter', 'US Letter'],
-  ] as const) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    pageSizeInput.appendChild(option);
-  }
-  pageSizeRow.append(pageSizeHead, pageSizeInput);
-
-  const templateRow = document.createElement('label');
-  templateRow.className = 'toggle-line';
-  const templateLabel = document.createElement('span');
-  templateLabel.textContent = 'Include faint template';
-  const templateInput = document.createElement('input');
-  templateInput.type = 'checkbox';
-  templateInput.dataset.ui = 'template-toggle';
-  templateRow.append(templateLabel, templateInput);
-
-  const cellRow = document.createElement('div');
-  cellRow.className = 'setting-row';
-  const cellHead = document.createElement('div');
-  cellHead.className = 'setting-head';
-  const cellLabel = document.createElement('span');
-  cellLabel.textContent = 'Template Cell Size';
-  const cellValue = document.createElement('span');
-  cellValue.dataset.ui = 'template-mm-value';
-  cellValue.textContent = '6 mm';
-  cellHead.append(cellLabel, cellValue);
-  const cellInput = document.createElement('input');
-  cellInput.type = 'range';
-  cellInput.min = '4';
-  cellInput.max = '12';
-  cellInput.step = '1';
-  cellInput.value = '6';
-  cellInput.dataset.ui = 'template-mm';
-  cellRow.append(cellHead, cellInput);
-
-  popover.append(pageSizeRow, templateRow, cellRow);
 
   // --- Experimental colour filters -----------------------------------------
   const filtersSection = document.createElement('details');
@@ -567,11 +515,6 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
       !state.grid || state.readOnly || state.sameImageOffer !== null || state.placeholder;
     importInput.disabled = state.readOnly;
 
-    pageSizeInput.value = state.exportOptions.pageSize;
-    templateInput.checked = state.exportOptions.includeTemplate;
-    cellInput.value = String(state.exportOptions.templateCellMm);
-    cellValue.textContent = `${state.exportOptions.templateCellMm} mm`;
-
     const filters = state.filters;
     const presetKey = presetKeyForFilters(filters);
     presetRow.select.value = presetKey;
@@ -731,18 +674,6 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
     ditherInput.checked = state.settings.dither;
   };
 
-  const onPageSize = (): void => {
-    store.setExportOptions({ pageSize: pageSizeInput.value as PageSize });
-  };
-
-  const onTemplate = (): void => {
-    store.setExportOptions({ includeTemplate: templateInput.checked });
-  };
-
-  const onTemplateCell = (): void => {
-    store.setExportOptions({ templateCellMm: Number(cellInput.value) });
-  };
-
   const onExportProject = (): void => {
     void store.exportProject().then((result) => {
       if (result.ok) downloadText(result.text, result.filename, 'application/json');
@@ -776,9 +707,6 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
   ditherInput.addEventListener('change', onDither);
   confirmApply.addEventListener('click', onConfirmApply);
   confirmCancel.addEventListener('click', onConfirmCancel);
-  pageSizeInput.addEventListener('change', onPageSize);
-  templateInput.addEventListener('change', onTemplate);
-  cellInput.addEventListener('input', onTemplateCell);
   exportProject.addEventListener('click', onExportProject);
   importInput.addEventListener('change', onImportProject);
   startNew.addEventListener('click', onStartNew);
@@ -806,9 +734,6 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
     ditherInput.removeEventListener('change', onDither);
     confirmApply.removeEventListener('click', onConfirmApply);
     confirmCancel.removeEventListener('click', onConfirmCancel);
-    pageSizeInput.removeEventListener('change', onPageSize);
-    templateInput.removeEventListener('change', onTemplate);
-    cellInput.removeEventListener('input', onTemplateCell);
     exportProject.removeEventListener('click', onExportProject);
     importInput.removeEventListener('change', onImportProject);
     startNew.removeEventListener('click', onStartNew);
@@ -826,9 +751,6 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
     projectsSection.remove();
     lockCaption.remove();
     confirmRow.remove();
-    pageSizeRow.remove();
-    templateRow.remove();
-    cellRow.remove();
     filtersSection.remove();
   };
 }

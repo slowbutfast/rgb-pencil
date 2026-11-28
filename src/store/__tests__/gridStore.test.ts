@@ -341,27 +341,13 @@ describe('createGridStore', () => {
     expect(invalidations).toBe(2);
   });
 
-  it('tracks the last pointer type and clamps export options', async () => {
+  it('tracks the last pointer type', async () => {
     const store = createGridStore({ client: fakeClient(), storage: new MemoryStorage() });
     expect(store.getState().lastPointerType).toBe('mouse');
     store.setLastPointerType('touch');
     expect(store.getState().lastPointerType).toBe('touch');
     store.setLastPointerType('pen');
     expect(store.getState().lastPointerType).toBe('pen');
-
-    expect(store.getState().exportOptions).toEqual({
-      pageSize: 'a4',
-      includeTemplate: false,
-      templateCellMm: 6,
-    });
-    store.setExportOptions({ pageSize: 'letter', includeTemplate: true, templateCellMm: 99 });
-    expect(store.getState().exportOptions).toEqual({
-      pageSize: 'letter',
-      includeTemplate: true,
-      templateCellMm: 12,
-    });
-    store.setExportOptions({ templateCellMm: 1 });
-    expect(store.getState().exportOptions.templateCellMm).toBe(4);
   });
 });
 

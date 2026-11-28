@@ -2,17 +2,14 @@ import { PIPELINE_VERSION } from '../engine/pipeline';
 import { prepareWorkingBitmap } from '../engine/workingBitmap';
 import {
   DEFAULT_BLUR_CELLS,
-  DEFAULT_EXPORT_OPTIONS,
   DEFAULT_FILTERS,
   DEFAULT_SETTINGS,
   MAX_BLUR_CELLS,
   MAX_COLS,
   MAX_CONTRAST,
-  MAX_TEMPLATE_MM,
   MIN_BLUR_CELLS,
   MIN_COLS,
   MIN_CONTRAST,
-  MIN_TEMPLATE_MM,
   cellKey,
   cloneFilters,
   isDefaultFilters,
@@ -20,7 +17,6 @@ import {
   type CellCoord,
   type ColorFilters,
   type EngineClient,
-  type ExportOptions,
   type MatchedGrid,
   type PaletteKey,
   type PipelineSettings,
@@ -141,7 +137,6 @@ export interface GridStoreState {
   error: string | null;
   latestJobId: number;
   lastPointerType: PointerType;
-  exportOptions: ExportOptions;
   saveStatus: SaveStatus;
   saveError: string | null;
   memoryOnly: boolean;
@@ -196,7 +191,6 @@ export interface GridStore {
   setPainting(active: boolean): void;
   setHovered(cell: CellCoord | null): void;
   setLastPointerType(type: PointerType): void;
-  setExportOptions(patch: Partial<ExportOptions>): void;
   toggleCell(col: number, row: number): void;
   paintCell(col: number, row: number, done: boolean): void;
   resetCompleted(): void;
@@ -253,7 +247,7 @@ const PIPELINE_BANNER =
   'This project was started with a different matching version; colours may differ slightly.';
 const RELOAD_BANNER = 'This project was changed in another tab. Reload to see the latest.';
 const FILTERS_BANNER =
-  'Experimental colour filters are on: preview only. Marking cells and PDF export are disabled; filters reset on reload.';
+  'Experimental colour filters are on: preview only. Marking cells is disabled; filters reset on reload.';
 
 function backupMetaKey(projectId: string): string {
   return `backup-suppressed:${projectId}`;
@@ -326,7 +320,6 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     error: null,
     latestJobId: 0,
     lastPointerType: 'mouse',
-    exportOptions: { ...DEFAULT_EXPORT_OPTIONS },
     saveStatus: 'idle',
     saveError: null,
     memoryOnly: false,
@@ -1309,16 +1302,6 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     setLastPointerType(type) {
       if (type === state.lastPointerType) return;
       commit({ lastPointerType: type });
-    },
-
-    setExportOptions(patch) {
-      const next: ExportOptions = { ...state.exportOptions, ...patch };
-      next.templateCellMm = clamp(
-        Math.round(next.templateCellMm),
-        MIN_TEMPLATE_MM,
-        MAX_TEMPLATE_MM,
-      );
-      commit({ exportOptions: next });
     },
 
     toggleCell(col, row) {

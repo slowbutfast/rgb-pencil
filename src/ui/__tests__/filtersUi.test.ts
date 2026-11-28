@@ -332,21 +332,17 @@ describe('experimental filters settings section', () => {
 });
 
 describe('experimental filters safety rails', () => {
-  it('shows a dismissible banner, disables Export PDF, and re-enables after reset', async () => {
+  it('shows a dismissible banner and clears it after reset', async () => {
     loadShell();
     installMatchMedia();
     const store = await makeStore();
     disposers.push(mountTopBar(document.body, store));
 
-    const exportButton = byUi<HTMLButtonElement>('export-pdf')!;
-    expect(exportButton.disabled).toBe(false);
     expect(byUi('filters-banner')).toBeNull();
 
     await store.setFilters({ metric: 'de2000' });
     await vi.waitFor(() => expect(byUi('filters-banner')).not.toBeNull());
     expect(byUi('filters-banner')?.textContent).toContain('preview only');
-    expect(exportButton.disabled).toBe(true);
-    expect(exportButton.title).toContain('experimental colour filters');
 
     byUi<HTMLButtonElement>('banner-filters-dismiss')!.click();
     expect(byUi('filters-banner')).toBeNull();
@@ -356,7 +352,6 @@ describe('experimental filters safety rails', () => {
 
     await store.resetFilters();
     await vi.waitFor(() => expect(byUi('filters-banner')).toBeNull());
-    expect(exportButton.disabled).toBe(false);
   });
 
   it('blocks canvas clicks and shows the inspect-only inspector hint', async () => {
