@@ -12,6 +12,11 @@ Two small visual additions, built from existing tokens and component patterns. N
 - **Sections** (each: an uppercase `0.68rem` `--ink-faint` label in the style of `.sidebar-label`, then body text `0.85rem / 1.55` `--ink-soft`): `What this does`, `Photos that work best`, `Photos that are harder`, `Tips`. Lists use plain bullets with `var(--space-sm)` gaps; emphasised phrases use `--ink` weight 500.
 - **Behaviour**: no animation beyond an opacity fade of `150ms` (the existing menu timing) that respects `prefers-reduced-motion`.
 
+### Top bar after the removal
+- The right pill reads `Pixel Grid ▾ | Settings | About`, with the existing dividers. The `Export PDF` button (and its `Exporting…` state) is gone, so there is no trailing control; no spacing token changes.
+- The Settings popover loses the Page Size selector, `Include faint template`, and Template Cell Size rows; the remaining rows keep their order and spacing, so the popover is shorter.
+- The quiet inline export-error line no longer exists; the pipeline-error line and banners are unchanged.
+
 ### Best-photos hint
 - Reuses `.corner-hint` exactly (`0.72rem`, `--ink-faint`, bottom-left). Hidden on phone width like today; the About button covers phones.
 
