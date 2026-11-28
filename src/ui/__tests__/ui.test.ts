@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import shellHtml from '../../../index.html?raw';
@@ -318,6 +320,7 @@ afterEach(() => {
   }
   document.body.innerHTML = '';
   setVisibility('visible');
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -565,8 +568,12 @@ describe('View-mode dropdown', () => {
     pointerClick(trigger);
     expect(dropdown.classList.contains('open')).toBe(true);
 
+    // Leaving closes after the hover-intent delay, not instantly.
+    vi.useFakeTimers();
     menu.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(200);
     expect(dropdown.classList.contains('open')).toBe(false);
+    vi.useRealTimers();
 
     media.setMatches(false);
     media.fireChange();
@@ -1312,5 +1319,125 @@ describe('Squint canvas', () => {
 
     expect(canvas.putImageData).not.toHaveBeenCalled();
     expect(canvas.getContext.mock.calls.length).toBe(contextsBefore);
+  });
+});
+
+
+describe('View menu tolerates pointer travel', () => {
+  // Vitest returns an empty string for `?raw` CSS imports, so read the file directly.
+  const mainCss = new TextDecoder().decode(readFileSync('src/styles/main.css'));
+
+  async function mountHoverMenu(hoverCapable = true) {
+    loadShell();
+    installMatchMedia(hoverCapable);
+    const store = await makeStore();
+    const dispose = mountTopBar(document.body, store);
+    disposers.push(dispose);
+    return {
+      dispose,
+      menu: byUi('view-mode-menu')!,
+      trigger: byUi('view-mode-trigger')!,
+      dropdown: byUi('view-mode-dropdown')!,
+    };
+  }
+  const isOpen = (dropdown: Element): boolean => dropdown.classList.contains('open');
+
+  it('keeps the menu open for the 150 ms hover-intent delay, then closes it', async () => {
+    const { menu, dropdown } = await mountHoverMenu();
+    menu.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(isOpen(dropdown)).toBe(true);
+
+    vi.useFakeTimers();
+    menu.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(100);
+    expect(isOpen(dropdown)).toBe(true);
+    vi.advanceTimersByTime(100);
+    expect(isOpen(dropdown)).toBe(false);
+  });
+
+  it('cancels the pending close when the pointer re-enters within the delay', async () => {
+    const { menu, dropdown } = await mountHoverMenu();
+    menu.dispatchEvent(new MouseEvent('mouseenter'));
+
+    vi.useFakeTimers();
+    menu.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(100);
+    menu.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(500);
+    expect(isOpen(dropdown)).toBe(true);
+  });
+
+  it('does not close when the pointer is over the menu as the delay ends', async () => {
+    const { menu, dropdown } = await mountHoverMenu();
+    menu.dispatchEvent(new MouseEvent('mouseenter'));
+    const realMatches = menu.matches.bind(menu);
+    vi.spyOn(menu, 'matches').mockImplementation((selector: string) =>
+      selector === ':hover' ? true : realMatches(selector),
+    );
+
+    vi.useFakeTimers();
+    menu.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(300);
+    expect(isOpen(dropdown)).toBe(true);
+  });
+
+  it('still closes immediately on Escape, with no pending timer left behind', async () => {
+    const { menu, trigger, dropdown } = await mountHoverMenu();
+    menu.dispatchEvent(new MouseEvent('mouseenter'));
+    trigger.focus();
+
+    vi.useFakeTimers();
+    menu.dispatchEvent(new MouseEvent('mouseleave'));
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isOpen(dropdown)).toBe(false);
+
+    // Re-opening after the immediate close must not be closed by the stale timer.
+    menu.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(300);
+    expect(isOpen(dropdown)).toBe(true);
+  });
+
+  it('still closes immediately on an outside press', async () => {
+    const { menu, dropdown } = await mountHoverMenu();
+    menu.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(isOpen(dropdown)).toBe(true);
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(isOpen(dropdown)).toBe(false);
+  });
+
+  it('does not arm a close timer on devices without hover', async () => {
+    const { trigger, menu, dropdown } = await mountHoverMenu(false);
+    pointerClick(trigger);
+    expect(isOpen(dropdown)).toBe(true);
+
+    vi.useFakeTimers();
+    menu.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(500);
+    expect(isOpen(dropdown)).toBe(true);
+  });
+
+  it('clears the pending close when the top bar is disposed', async () => {
+    const { dispose, menu, dropdown } = await mountHoverMenu();
+    menu.dispatchEvent(new MouseEvent('mouseenter'));
+
+    vi.useFakeTimers();
+    menu.dispatchEvent(new MouseEvent('mouseleave'));
+    dispose();
+    vi.advanceTimersByTime(500);
+    expect(isOpen(dropdown)).toBe(true);
+  });
+
+  it('derives the hover bridge from the same gap and border variables as the dropdown offset', () => {
+    expect(mainCss).toMatch(/--view-menu-gap:\s*6px/);
+    expect(mainCss).toMatch(/--view-menu-border:\s*1px/);
+
+    const dropdownRule = mainCss.match(/\.view-mode-dropdown\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(dropdownRule).toContain('top: calc(100% + var(--view-menu-gap))');
+    expect(dropdownRule).toContain('var(--view-menu-border)');
+
+    const bridgeRule = mainCss.match(/\.view-mode-dropdown::before\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(bridgeRule).toContain('top: calc(-1 * (var(--view-menu-gap) + var(--view-menu-border)))');
+    expect(bridgeRule).toContain('height: calc(var(--view-menu-gap) + var(--view-menu-border))');
   });
 });

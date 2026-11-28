@@ -250,7 +250,20 @@ export function mountTopBar(
   let hoverCapable = hoverQuery?.matches ?? false;
   let menuOpen = false;
 
+  // Hover intent: leaving the menu closes it only after a short delay, so a brief
+  // exit or sub-pixel rounding under the pointer never makes it vanish.
+  const HOVER_CLOSE_DELAY_MS = 150;
+  let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearHoverCloseTimer(): void {
+    if (hoverCloseTimer !== null) {
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = null;
+    }
+  }
+
   function setMenuOpen(open: boolean): void {
+    clearHoverCloseTimer();
     menuOpen = open;
     viewModeMenu.classList.toggle('open', open);
     viewModeDropdown.classList.toggle('open', open);
@@ -277,11 +290,19 @@ export function mountTopBar(
   };
 
   const onViewModeMenuEnter = (): void => {
-    if (hoverCapable) setMenuOpen(true);
+    if (!hoverCapable) return;
+    clearHoverCloseTimer();
+    setMenuOpen(true);
   };
 
   const onViewModeMenuLeave = (): void => {
-    if (hoverCapable) setMenuOpen(false);
+    if (!hoverCapable) return;
+    clearHoverCloseTimer();
+    hoverCloseTimer = setTimeout(() => {
+      hoverCloseTimer = null;
+      // Re-check: a missed mouseenter must not close a menu the pointer is on.
+      if (menuOpen && !viewModeMenu.matches(':hover')) setMenuOpen(false);
+    }, HOVER_CLOSE_DELAY_MS);
   };
 
   const onDocumentPointerDown = (event: PointerEvent): void => {
@@ -608,6 +629,7 @@ export function mountTopBar(
   render(store.getState());
 
   return () => {
+    clearHoverCloseTimer();
     unsubscribe();
     reset.removeEventListener('click', onReset);
     viewModeTrigger.removeEventListener('click', onViewModeTriggerClick);
