@@ -19,7 +19,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "culori": "^4.0.2",
-    "pdf-lib": "^1.17.1"
+    "culori": "^4.0.2"
   }
 }

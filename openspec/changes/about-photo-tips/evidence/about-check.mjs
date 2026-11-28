@@ -83,4 +83,24 @@ for (const [w, h, label] of [[1280, 800, 'desktop'], [390, 844, 'phone'], [1280,
   await page.screenshot({ path: `${OUT}/with-grid.png` });
   await ctx.close();
 }
+// PDF export is gone: top bar and Settings
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(url);
+  await ready(page);
+  note('export-pdf elements', await page.locator('[data-ui="export-pdf"]').count());
+  note('top-right pill buttons', await page.locator('.pill-group').last().locator('button').allTextContents());
+  await page.click('[data-ui="settings-trigger"]');
+  await page.waitForTimeout(400);
+  const labels = await page.locator('[data-ui="settings-popover"] .setting-head span:first-child, [data-ui="settings-popover"] .toggle-line span').allTextContents();
+  note('settings labels', labels);
+  note('pdf/page/template controls', await page.locator('[data-ui="page-size"], [data-ui="template-toggle"], [data-ui="template-mm"]').count());
+  note('project export still present', await page.locator('[data-ui="project-export"]').count());
+  await page.screenshot({ path: `${OUT}/settings-no-pdf.png` });
+  note('page errors', errors);
+  await ctx.close();
+}
 await browser.close();

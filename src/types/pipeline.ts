@@ -275,23 +275,6 @@ export interface ChartTile {
   rowEnd: number;
 }
 
-export type PageSize = 'a4' | 'letter';
-
-export interface ExportOptions {
-  pageSize: PageSize;
-  includeTemplate: boolean;
-  templateCellMm: number;
-}
-
-export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
-  pageSize: 'a4',
-  includeTemplate: false,
-  templateCellMm: 6,
-};
-
-export const MIN_TEMPLATE_MM = 4;
-export const MAX_TEMPLATE_MM = 12;
-
 export type PipelineStatus = 'idle' | 'pending' | 'error';
 export type PointerType = 'mouse' | 'pen' | 'touch';
 

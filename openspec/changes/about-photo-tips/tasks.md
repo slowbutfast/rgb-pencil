@@ -19,12 +19,12 @@
 
 ## 4. Remove and Deprecate the PDF Export
 
-- [ ] 4.1 Add failing tests: no `export-pdf` button, no page-size/template controls, no `exportOptions` or `setExportOptions` in the store (and update the existing tests that still expect them)
-- [ ] 4.2 Remove the Export PDF button, busy label, inline error line, `exportPdf`/`download` injection, `downloadPdf`, and filename helper from `src/ui/topBar.ts`
-- [ ] 4.3 Remove the Page Size, `Include faint template`, and Template Cell Size rows from `src/ui/settingsPopover.ts`
-- [ ] 4.4 Remove `exportOptions`, `setExportOptions`, and the export types and constants from `src/store/gridStore.ts` and `src/types/pipeline.ts`
-- [ ] 4.5 Delete `src/engine/pdfExporter.ts`, `src/engine/guideBuilder.ts`, and their tests; delete the export blocks of `touchAndExport.test.ts`, `gridStore.test.ts`, and `filtersUi.test.ts`
-- [ ] 4.6 Run `npm uninstall pdf-lib --package-lock-only`; confirm `npm ci --dry-run` is in sync and the build no longer bundles `pdf-lib`
-- [ ] 4.7 Search `src`, `index.html`, and `package.json` for leftover `pdf`, `exportOptions`, `guideBuilder`, and `export-pdf` references and clean up any CSS used only by them
-- [ ] 4.8 Sync the deltas: update `design-language` and `filter-experiments-ui`, remove the `pdf-export` and `guide-builder` main specs, run `openspec validate --specs --strict`, and update `verification.md`
-- [ ] 4.9 Re-check in real Chromium that the top bar and Settings no longer show any PDF control, and refresh screenshots in `evidence/`
+- [x] 4.1 Add failing tests: no `export-pdf` button, no page-size/template controls, no `exportOptions` or `setExportOptions` in the store (and update the existing tests that still expect them)
+- [x] 4.2 Remove the Export PDF button, busy label, inline error line, `exportPdf`/`download` injection, `downloadPdf`, and filename helper from `src/ui/topBar.ts`
+- [x] 4.3 Remove the Page Size, `Include faint template`, and Template Cell Size rows from `src/ui/settingsPopover.ts`
+- [x] 4.4 Remove `exportOptions`, `setExportOptions`, and the export types and constants from `src/store/gridStore.ts` and `src/types/pipeline.ts`
+- [x] 4.5 Delete `src/engine/pdfExporter.ts`, `src/engine/guideBuilder.ts`, and their tests; delete the export blocks of `touchAndExport.test.ts`, `gridStore.test.ts`, and `filtersUi.test.ts`
+- [x] 4.6 Run `npm uninstall pdf-lib --package-lock-only`; confirm `npm ci --dry-run` is in sync and the build no longer bundles `pdf-lib`
+- [x] 4.7 Search `src`, `index.html`, and `package.json` for leftover `pdf`, `exportOptions`, `guideBuilder`, and `export-pdf` references and clean up any CSS used only by them
+- [x] 4.8 Sync the deltas: update `design-language` and `filter-experiments-ui`, remove the `pdf-export` and `guide-builder` main specs, run `openspec validate --specs --strict`, and update `verification.md`
+- [x] 4.9 Re-check in real Chromium that the top bar and Settings no longer show any PDF control, and refresh screenshots in `evidence/`
