@@ -46,15 +46,15 @@ The application SHALL save the open project `500` ms after the last change to co
 - **THEN** the save SHALL be started immediately without waiting for the debounce
 
 ### Requirement: Resume last project on start
-On startup the application SHALL open the most recently opened project if one exists, restoring its image, settings, and completed cells before first render of the grid, and SHALL show the built-in sample scene only when no project exists.
+On startup the application SHALL open the most recently opened project if one exists, restoring its image, settings, and completed cells before first render of the grid, and SHALL show the built-in placeholder image (which is never saved as a project) only when no project exists.
 
 #### Scenario: Reload restores the drawing
 - **WHEN** the user marks 10 cells done on an uploaded image and reloads the page
 - **THEN** the same image, settings, and those 10 cells SHALL be shown without re-uploading
 
-#### Scenario: First run shows the sample scene
+#### Scenario: First run shows the placeholder without creating a project
 - **WHEN** no project exists
-- **THEN** the sample scene SHALL load and a project SHALL be created on the first change
+- **THEN** the placeholder image SHALL show, no project SHALL be created, and nothing SHALL be written to storage until the user loads an image of their own and changes it
 
 ### Requirement: Save status indicator
 The top bar SHALL show a quiet save status: `Saved` after a successful write, `Saving…` while a write is pending or running, and a persistent warning when saving is impossible.

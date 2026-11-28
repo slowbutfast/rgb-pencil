@@ -1,4 +1,3 @@
-import { renderSampleScene, SAMPLE_SCENE_NAMES, type SampleSceneName } from '../engine/sampleScenes';
 import type { GridStore, GridStoreState } from '../store/gridStore';
 import type { ProjectSummary } from '../store/projectDb';
 import {
@@ -9,16 +8,11 @@ import {
   type PageSize,
   type PaletteKey,
 } from '../types/pipeline';
-import { readImageElement } from './dropZone';
 
 function element<T extends HTMLElement>(root: HTMLElement, name: string): T {
   const found = root.querySelector<T>(`[data-ui="${name}"]`);
   if (!found) throw new Error(`Missing [data-ui="${name}"] element`);
   return found;
-}
-
-function isSampleScene(value: string): value is SampleSceneName {
-  return (SAMPLE_SCENE_NAMES as readonly string[]).includes(value);
 }
 
 function formatUpdated(updatedAt: number): string {
@@ -51,8 +45,8 @@ function downloadText(text: string, filename: string, type: string): void {
 }
 
 /**
- * Collapsed-by-default Settings popover: sample scenes, grid width, contrast,
- * palette, dithering, export options, and the Projects section.
+ * Collapsed-by-default Settings popover: grid width, contrast, palette,
+ * dithering, export options, filters, and the Projects section.
  */
 export function mountSettingsPopover(root: HTMLElement, store: GridStore): () => void {
   const trigger = element<HTMLButtonElement>(root, 'settings-trigger');
@@ -63,7 +57,6 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
   const contrastValue = element(root, 'contrast-value');
   const paletteInput = element<HTMLSelectElement>(root, 'palette-input');
   const ditherInput = element<HTMLInputElement>(root, 'dither-input');
-  const chips = Array.from(root.querySelectorAll<HTMLElement>('[data-ui="sample"]'));
 
   // --- Projects section -----------------------------------------------------
   const projectsSection = document.createElement('div');
@@ -568,8 +561,10 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
       contrastInput.value = state.settings.contrast.toFixed(2);
     }
 
-    exportProject.disabled = !state.grid;
-    startNew.disabled = !state.grid || state.readOnly || state.sameImageOffer !== null;
+    // The unsaved placeholder is not a project: nothing to export or copy.
+    exportProject.disabled = !state.grid || state.placeholder;
+    startNew.disabled =
+      !state.grid || state.readOnly || state.sameImageOffer !== null || state.placeholder;
     importInput.disabled = state.readOnly;
 
     pageSizeInput.value = state.exportOptions.pageSize;
@@ -772,21 +767,6 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
 
   const onDismissStatus = (): void => clearStatus();
 
-  const onSample = (chip: HTMLElement): void => {
-    const scene = chip.dataset.scene ?? '';
-    if (!isSampleScene(scene)) return;
-    chips.forEach((candidate) => candidate.classList.toggle('active', candidate === chip));
-    const canvas = renderSampleScene(scene);
-    const image = readImageElement(canvas);
-    if (image) void store.loadImage(image, { name: 'Sample scene' });
-  };
-
-  const sampleHandlers = chips.map((chip) => {
-    const handler = (): void => onSample(chip);
-    chip.addEventListener('click', handler);
-    return { chip, handler };
-  });
-
   trigger.setAttribute('aria-expanded', 'false');
   trigger.addEventListener('click', onTrigger);
   document.addEventListener('click', onDocumentClick);
@@ -850,6 +830,5 @@ export function mountSettingsPopover(root: HTMLElement, store: GridStore): () =>
     templateRow.remove();
     cellRow.remove();
     filtersSection.remove();
-    sampleHandlers.forEach(({ chip, handler }) => chip.removeEventListener('click', handler));
   };
 }

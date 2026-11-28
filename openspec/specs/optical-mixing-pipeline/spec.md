@@ -1,12 +1,12 @@
 # optical-mixing-pipeline Specification
 
 ## Purpose
-Defines client-side image ingestion, S-curve contrast pre-processing, 125-combo linear-RGB optical matching, CIELAB error, Floyd–Steinberg dithering, and built-in sample scenes.
+Defines client-side image ingestion, S-curve contrast pre-processing, 125-combo linear-RGB optical matching, CIELAB error, Floyd–Steinberg dithering, and a first-run placeholder image.
 
 ## Requirements
 
-### Requirement: Image upload, full-canvas drag-and-drop, and built-in sample scenes
-The application SHALL allow loading any browser-supported image (`image/*`) via the `Upload Image` button or by dragging and dropping a file onto the canvas stage, and SHALL ship with 3 procedural sample scenes (`Tree`, `Sunset`, `Orbs`) accessible from the Settings popover so the workspace is immediately interactive on first load.
+### Requirement: Image upload, full-canvas drag-and-drop, and a first-run placeholder image
+The application SHALL allow loading any browser-supported image (`image/*`) via the `Upload Image` button or by dragging and dropping a file onto the canvas stage, and SHALL show a single built-in placeholder photograph on an empty canvas so the workspace can be previewed immediately; the placeholder is replaced as soon as the user loads an image of their own.
 
 #### Scenario: Uploading an image replaces the grid and resets completed cells
 - **WHEN** the user selects or drops a valid image file onto the canvas stage

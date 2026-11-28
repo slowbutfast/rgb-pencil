@@ -105,7 +105,6 @@ html, body {
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .btn:focus-visible,
-.sample-chip:focus-visible,
 .settings-popover input:focus-visible,
 .settings-popover select:focus-visible {
   outline: 2px solid var(--ink);
@@ -199,29 +198,6 @@ html, body {
 }
 
 .toggle-line input { accent-color: var(--ink); cursor: pointer; }
-
-.sample-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-
-.sample-chip {
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  border-radius: var(--space-sm);
-  padding: 5px var(--space-xs);
-  font-size: 0.72rem;
-  font-weight: 500;
-  cursor: pointer;
-  color: var(--ink-soft);
-  text-align: center;
-}
-
-.sample-chip.active, .sample-chip:hover {
-  border-color: var(--ink);
-  color: var(--ink);
-}
 
 /* Grid Canvas */
 .grid-frame {
@@ -687,10 +663,6 @@ html, body {
     min-width: var(--touch-min);
     min-height: var(--touch-min);
     justify-content: center;
-  }
-
-  .sample-chip {
-    min-height: var(--touch-min);
   }
 
   .settings-popover {

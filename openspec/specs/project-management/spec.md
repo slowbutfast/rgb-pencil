@@ -22,7 +22,7 @@ The Settings popover SHALL contain a Projects section listing saved projects (ne
 
 #### Scenario: Deleting the open project falls back
 - **WHEN** the currently open project is deleted
-- **THEN** the application SHALL open the next most recent project, or the sample scene if none remain
+- **THEN** the application SHALL open the next most recent project, or show the built-in placeholder image (unsaved) if none remain
 
 ### Requirement: Same-image detection on upload
 When the user loads an image whose `sourceHash` equals that of an existing project, the application SHALL offer `Resume existing` or `Start new copy` before creating anything.
@@ -69,7 +69,7 @@ The application SHALL offer `Start new drawing from this image`, which creates a
 - **THEN** a new project with `0` completed cells SHALL open and the original SHALL still have `100`
 
 ### Requirement: Project names
-New projects SHALL be named from the uploaded file name without extension (or `Sample scene`), de-duplicated with a numeric suffix, trimmed, and limited to `60` characters; renaming SHALL enforce the same limits and reject empty names.
+New projects SHALL be named from the uploaded file name without extension (or `Untitled` when the image has no file name), de-duplicated with a numeric suffix, trimmed, and limited to `60` characters; renaming SHALL enforce the same limits and reject empty names.
 
 #### Scenario: Duplicate names get a suffix
 - **WHEN** a second project is created from `tree.png` while `tree` exists
