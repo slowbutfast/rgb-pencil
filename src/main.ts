@@ -3,6 +3,7 @@ import './styles/main.css';
 
 import { createWorkerEngineClient } from './engine/pipelineClient';
 import { createGridStore } from './store/gridStore';
+import { mountAboutDialog } from './ui/aboutDialog';
 import { mountDropZone } from './ui/dropZone';
 import { mountGridCanvas } from './ui/gridCanvas';
 import { mountInspectorSidebar } from './ui/inspectorSidebar';
@@ -24,6 +25,7 @@ async function boot(): Promise<void> {
   mountInspectorSidebar(document.body, store);
   mountTopBar(document.body, store);
   mountSettingsPopover(document.body, store);
+  mountAboutDialog(document.body);
   mountDropZone(document.body, store);
 
   // With no project, show the unsaved placeholder photograph. It is fetched

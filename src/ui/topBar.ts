@@ -46,6 +46,10 @@ export function downloadPdf(bytes: Uint8Array, filename: string): void {
  * Floating top-bar pills: upload, progress readout, Reset, view toggle, and the
  * single Export PDF action (plus its dismissible inline error).
  */
+/** Shown in the stage hint slot while no image is loaded. */
+export const BEST_PHOTOS_HINT =
+  'Drop any image to begin · Best: high contrast, saturated colour, a bold subject';
+
 export function mountTopBar(
   root: HTMLElement,
   store: GridStore,
@@ -544,7 +548,8 @@ export function mountTopBar(
         'Click (or drag) cells to mark done / undo · Drop any image';
       gridMeta.hidden = false;
     } else {
-      gridMeta.hidden = true;
+      gridMeta.textContent = BEST_PHOTOS_HINT;
+      gridMeta.hidden = false;
     }
   }
 
