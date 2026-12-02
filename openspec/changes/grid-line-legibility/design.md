@@ -54,8 +54,8 @@ Grid-line colour is no longer one token: each segment picks one of two inks at a
 
 | Token Name | Value | Semantic Role | Background Pair | Contrast Ratio | Compliance |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `--canvas-grid-ink-dark` | `#171717` | Line ink over light displayed colours | any colour with luminance above ≈ `0.18` | see tiers | — |
-| `--canvas-grid-ink-light` | `#ffffff` | Line ink over dark displayed colours | any colour below ≈ `0.18` | see tiers | — |
+| `INK_DARK` (constant) | `#171717` | Line ink over light displayed colours | any colour with luminance above ≈ `0.18` | see tiers | — |
+| `INK_LIGHT` (constant) | `#ffffff` | Line ink over dark displayed colours | any colour below ≈ `0.18` | see tiers | — |
 | Grid line | ink @ `0.40`, `1px` | Every cell boundary | worst uniform grey (≈ `#818181`) | `≥ 1.87:1` | Deliberately below 3:1: 2,000+ minor lines at 3:1 would overpower the image; the subgrid tier carries the 3:1 obligation |
 | Subgrid line | ink @ `0.80`, `1px` / `2px` | Every `N`-th boundary | worst uniform grey | `≥ 3.35:1` | **PASS** WCAG 1.4.11 (3:1) |
 | Today, for comparison | white @ `0.20` / `0.45` | — | grey `200` | `1.12:1` / `1.28:1` | FAIL |

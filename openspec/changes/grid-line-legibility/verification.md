@@ -1,6 +1,6 @@
 ## Executive Summary & Environment
 
-- **Status**: Every requirement and scenario in `specs/` is covered by a passing automated test or recorded browser evidence. Full suite `384 passed (384)` (baseline `333`, `+51` new), `tsc --noEmit` clean, `vite build` succeeds. Two deviations from the plan are recorded below (benchmark target missed; PDF template off-by-one fixed).
+- **Status**: Every requirement and scenario in `specs/` is covered by a passing automated test or recorded browser evidence. After PATCH-01 (rebase onto `master` following the PDF export removal, line memoisation): full suite `388 passed (388)` on top of `master`, `tsc --noEmit` clean, `vite build` succeeds. The PDF work recorded in the first pass was dropped with the rebase; see `patch.md`.
 - **Date**: 2026-12-02
 - **Environment**: Linux 5.15 (x86-64) · Node `v22.23.2` · Vitest `5.1.2` (jsdom) · TypeScript `5.9` · Vite `8.4` · Chromium via `playwright-core` for the visual check
 
@@ -40,17 +40,13 @@ Test names are quoted from the files; `gl` = `src/ui/__tests__/gridLines.test.ts
 | `project-backup` | Strict validation of imported files<br>Malformed / inconsistent bitset / oversize / newer version | Existing rejection tests (green) | **PASS** |
 | `project-backup` | …<br>Invalid subgrid size is rejected | `projectFile` › "rejects present-but-invalid subgrid sizes without creating a project" (`40, 1, "5", 4.5, null, NaN`) | **PASS** |
 | `project-backup` | …<br>Pre-change backups still import | `projectFile` › "imports pre-change files that carry no subgrid size as 5" | **PASS** |
-| `pdf-export` | Optional true-to-scale faint template<br>Cell width matches configuration / Large grid spans pages | Existing template tests (green) | **PASS** |
-| `pdf-export` | …<br>Template emphasis follows the subgrid size | `pdfExporter` › "emphasises every Nth template line for the configured subgrid size" (`[0,4,8,12]`) | **PASS** |
-| `pdf-export` | …<br>Template lines fall on the same boundaries as the screen | `pdfExporter` › "defaults to every fifth line when the option is omitted" (`[0,5,10,12]`) | **PASS** |
-| `pdf-export` | Symbol chart emphasis follows the subgrid size<br>Chart emphasis matches the screen | `pdfExporter` › "emphasises chart cells by absolute column and row" (`N = 8` vs `5`) | **PASS** |
-| `pdf-export` | …<br>Exporter default keeps the every-fifth grouping | same test (`undefined` equals `5`) | **PASS** |
+| `grid-line-legibility` | Batched line rendering<br>(PATCH-01) hover-only redraws reuse line buckets | `gl` › `createGridLineCache` › "reuses the buckets when nothing lines depend on has changed" / "recomputes when the grid, completed set, mode, subgrid size, or layout changes" | **PASS** |
 
 ## Resolved Assumptions & Empirical Proof
 
 | Assumption from research.md | How Verified in Code/Tests | Result / Value | Volatility |
 | :--- | :--- | :--- | :--- |
-| Per-frame ink computation stays under ~1 ms at 96 cols in Stripes | Temporary benchmark (30 runs, `96 × 72` Stripes, `cellSize 4`, ~1/6 cells completed) | **Missed.** median `5.4 ms`, min `5.35 ms`, max `13.7 ms`, `28,008` segments. `11 ms` before replacing `Math.pow` with blend lookup tables. Regression test bound is `8 ms` | decays (hardware) |
+| Per-frame ink computation stays under ~1 ms at 96 cols in Stripes | Temporary benchmark (30 runs, `96 × 72` Stripes, `cellSize 4`, ~1/6 cells completed) | **Missed.** median `5.4 ms`, min `5.35 ms`, max `13.7 ms`, `28,008` segments. `11 ms` before replacing `Math.pow` with blend lookup tables. The timing test was later replaced by memoisation + deterministic cache tests (PATCH-01) | decays (hardware) |
 | Batching into 4 paths renders identically to per-line strokes at DPR 1 and 2 | Playwright screenshots, `evidence/*.png`, inspected | Continuous lines at every boundary, no gaps at cell corners, subgrid visibly heavier, `0` page errors | decays |
 | Older readers tolerate an extra optional field | Read `parseProjectFile` (named keys only) and `projectDb` (record stored whole) | Holds | stable |
 
@@ -79,16 +75,16 @@ Test names are quoted from the files; `gl` = `src/ui/__tests__/gridLines.test.ts
 
 | Original Belief | What Proved Wrong | Final Resolution | Rationale |
 | :--- | :--- | :--- | :--- |
-| "Default PDF output is byte-identical to today" | The template emphasised `(logical + 1) % 5`, i.e. the lines after columns 4, 9, 14, while the screen emphasises after 5, 10, 15 (pre-existing off-by-one) | Template now uses `logical % N`. Chart output unchanged. | The point of the change is that print and screen group identically; spec scenario and architecture decision 7 updated |
+| "The subgrid size drives the PDF too" | `master` removed the PDF export (`da655ad`) while this branch was open | PDF changes, tests and the `pdf-export` delta dropped in PATCH-01 | Nothing left to keep in step with |
 | "Ink and alphas are themeable CSS tokens" | A theme override could silently void the proven contrast floors, and tokens duplicate the constants the blend tables are built from | Constants in `gridLineInk.ts`; old `--canvas-grid-line*` tokens removed | One source of truth for a mathematical contract |
-| "`< 2 ms` per frame" | Measured `5.4 ms` median at the maximum grid | Bound relaxed to `8 ms`; per-call `Math.pow` replaced by lookup tables (`11 → 5.4 ms`) | Well inside a 16 ms frame; cell fills cost more than this |
-| "One normaliser serves stored and live values" | A stored `99` clamped to `16` would show a size the user never chose; the spec says invalid stored values load as `5` | Two functions: `normalizeSubgridSize` (clamp, for the setter and the PDF option) and `storedSubgridSize` (strict, for records and backups) | Matches the spec scenarios for both paths |
+| "`< 2 ms` per frame" | Measured `5.4 ms` median at the maximum grid | Per-call `Math.pow` replaced by lookup tables (`11 → 5.4 ms`); PATCH-01 memoises lines so hover redraws skip the cost entirely | Paid only on paint, mode, slider or resize |
+| "One normaliser serves stored and live values" | A stored `99` clamped to `16` would show a size the user never chose; the spec says invalid stored values load as `5` | Two functions: `normalizeSubgridSize` (clamp, for the setter) and `storedSubgridSize` (strict, for records and backups) | Matches the spec scenarios for both paths |
 | "Setting the subgrid marks the project dirty" via `afterMutation` unconditionally | That would create a project for an unsaved sample image just by touching the slider | `setSubgridSize` only calls `afterMutation()` when a project already exists; the value is written when the first project is created | A display preference should not be the reason to create a saved project |
 
 ## Implementation-Discovered Deferrals
 
-- **Deferred Item**: Browser-level check of the Subgrid pill at a `< 768px` viewport and of reload + PDF-in-browser at `N = 4`.
-  - **Reason**: The headless run covered desktop at DPR 1 and 2 only. Mobile layout reuses the `.focus-bar` rule (CSS only) and persistence/PDF behaviour is covered by the unit tests above; a human pass on a phone-sized viewport is still worth doing before merging.
+- **Deferred Item**: Browser-level check of the Subgrid pill at a `< 768px` viewport.
+  - **Reason**: The headless run covered desktop at DPR 1 and 2 only. Mobile layout reuses the `.focus-bar` rule (CSS only) and persistence behaviour is covered by the unit tests above; a human pass on a phone-sized viewport is still worth doing before merging.
 - **Deferred Item**: User-selectable static line colour override.
   - **Reason**: Not needed: the adaptive ink has a proven floor. Recorded under "Raised but not acted on" in `research.md`.
 - **Deferred Item**: Non-square subgrids.
@@ -126,10 +122,10 @@ The `Not implemented: HTMLCanvasElement's getContext()` and `navigation to anoth
 ### Metrics & Data Invariants
 | Metric / Count | Before | After | Delta / Observation |
 | :--- | :--- | :--- | :--- |
-| Tests passing | 333 | 384 | `+51`, `0` lost |
+| Tests passing | 333 (first pass) · 340 (`master` at rebase, measured) | 384 (first pass) · 388 (after PATCH-01) | first pass `+51`; after PATCH-01 `+48` over `master` (4 PDF tests and the timing test dropped, 2 cache tests added) |
 | Grid line contrast on grey 200 (cell / every-5 line) | `1.12:1` / `1.28:1` | `≥ 1.87:1` / `≥ 3.35:1` (worst grey) | Floors proven over all 256 greys and 5,000 seeded random colours |
 | Line `stroke()` calls per frame | 1 per grid line (≈ 120 at 56 × 42) | `≤ 4` | Asserted in `ui.test.ts` |
-| Segments inked, 96 × 72 Stripes | n/a | `28,008` in `5.4 ms` median | Under the `8 ms` bound |
+| Segments inked, 96 × 72 Stripes | n/a | `28,008` in `5.4 ms` median | Only on paint/mode/slider/resize after PATCH-01; hover redraws reuse the cached buckets |
 | New dependencies | n/a | `0` | `package.json` / lockfile untouched |
 
 Visual evidence (Chromium, DPR 1 and 2): `evidence/full-dpr1.png` (pill in context, Stripes, `4 × 4`), `evidence/pixel-completed-dpr2.png` (white cat, dark ink over light fur and completed grey, light ink over black), `evidence/stripes-subgrid4-dpr2.png`, `evidence/pixel-default-dpr2.png`. Reproduce with `evidence/shots.mjs` (`OUT=<dir> IMG=<image> node shots.mjs` against a dev server on port 5391). The drag in that script samples only 6 points per row, so the completed block is sparse; that is a script artefact, not a rendering fault.
@@ -138,7 +134,7 @@ Visual evidence (Chromium, DPR 1 and 2): `evidence/full-dpr1.png` (pill in conte
 
 ```bash
 npx vitest run src/ui/__tests__/gridLineInk.test.ts src/ui/__tests__/gridLines.test.ts \
-  src/store src/engine/__tests__/pdfExporter.test.ts src/ui/__tests__/ui.test.ts \
+  src/store src/ui/__tests__/ui.test.ts \
   && npx tsc --noEmit && echo OK
 ```
 Expected output:

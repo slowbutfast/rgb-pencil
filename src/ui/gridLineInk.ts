@@ -1,7 +1,7 @@
 import { srgbToLinear } from '../engine/colorMath';
 import type { Rgb } from '../types/pipeline';
 
-/** Dark and light line inks (`--canvas-grid-ink-*` mirror these as theme hooks). */
+/** Dark and light line inks. Constants, not CSS tokens: the contrast floors are proven against them. */
 export const INK_DARK: Rgb = [23, 23, 23];
 export const INK_LIGHT: Rgb = [255, 255, 255];
 

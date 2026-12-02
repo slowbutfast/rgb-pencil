@@ -1,12 +1,11 @@
 ## 1. Test Scaffolding (TDD)
 
-- [x] 1.1 Write failing `src/ui/__tests__/gridLineInk.test.ts`: `pickInk` dark/light/tie/outer-edge/mixed-edge cases, grey + seeded-random floor sweep at `GRID_ALPHA`/`SUBGRID_ALPHA`, and the `96 × 72` Stripes segment-inking micro-benchmark (Adaptive per-segment grid-line ink; Contrast floors)
+- [x] 1.1 Write failing `src/ui/__tests__/gridLineInk.test.ts`: `pickInk` dark/light/tie/outer-edge/mixed-edge cases, grey + seeded-random floor sweep at `GRID_ALPHA`/`SUBGRID_ALPHA`, (Adaptive per-segment grid-line ink; Contrast floors)
 - [x] 1.2 Write failing canvas tests in `src/ui/__tests__/ui.test.ts`: subgrid boundaries at multiples of `N`, no double-tier stroke, ≤ 4 line `stroke()` calls, completion flips edge ink, Stripes `B | R` pairing, Squint draws no lines (Batched line rendering; Centered grid with crisp grid lines)
 - [x] 1.3 Write failing `axisLabelStep(cellSize, N)` tests, including parity with today's `1/2/5` output for `N = 5` at every `cellSize 4…28` (Adaptive X and Y axis markings)
 - [x] 1.4 Write failing Subgrid pill tests: visibility per mode/peek/no-grid, rAF coalescing to one `setSubgridSize`, readout + `aria-valuetext`, Space peek with slider focused (Contextual Subgrid size slider)
 - [x] 1.5 Write failing store tests: `setSubgridSize` clamp/round/no-op, dirty + autosave, no pipeline dispatch, read-only no-write (Contextual Subgrid size slider; Project record contents)
 - [x] 1.6 Write failing storage and backup tests: save/load round trip, legacy record → `5`, export field, strict import rejection of `40`/`1`/`"5"`/`4.5`, pre-change fixture → `5` (Project record contents; Export a project file; Strict validation)
-- [x] 1.7 Write failing PDF tests: chart + template emphasis at `N = 4`, default unchanged when option omitted (Optional template; Symbol chart emphasis)
 
 ## 2. Ink Helpers and Shared Normalisation
 
@@ -32,14 +31,16 @@
 - [x] 5.2 Wire rAF-coalesced input, readout, `aria-valuetext`, and mode/peek/no-grid visibility in `src/ui/topBar.ts`, mirroring `onFocusInput`
 - [x] 5.3 Style `.subgrid-bar` / `.subgrid-input` / readout in `main.css` sharing the `.focus-bar` rules, including the `< 768px` rule and `≥ 44px` thumb hit area
 
-## 6. PDF Export
+## 6. Review Patch (PATCH-01)
 
-- [x] 6.1 Add `subgridSize?` to `ExportOptions`, normalise it, and replace the three `% 5` emphasis sites in `pdfExporter.ts`
-- [x] 6.2 Pass `state.subgridSize` from the export call site
+- [x] 6.1 Rebase onto `master` after the PDF export removal (`da655ad`) and drop every PDF piece: `ExportOptions.subgridSize`, `pdfExporter.ts` edits, PDF tests, the export pass-through in `topBar.ts`, and `specs/pdf-export/`
+- [x] 6.2 Add `createGridLineCache` so hover-only redraws reuse the line buckets; use it in `gridCanvas.ts`
+- [x] 6.3 Replace the wall-clock benchmark test with deterministic cache-hit / cache-miss tests
+- [x] 6.4 Correct the stale token comment in `gridLineInk.ts` and the PDF references across the change artifacts
 
 ## 7. Verification & Empirical Audit
 
 - [x] 7.1 Run `npm test` and `npx tsc --noEmit`; confirm all new and existing tests pass and record pass counts
-- [x] 7.2 Run the manual checks in `tests.md` (light image, completed block, Stripes, slider, DPR 1/2 screenshots) and save screenshots under `evidence/` (mobile-viewport and reload + PDF-in-browser checks are covered by unit tests only; see verification.md deferrals)
+- [x] 7.2 Run the manual checks in `tests.md` (light image, completed block, Stripes, slider, DPR 1/2 screenshots) and save screenshots under `evidence/` (the mobile-viewport check is covered by CSS reuse and unit tests only; see verification.md deferrals)
 - [x] 7.3 Resolve or move the research.md "Unverified assumptions" (benchmark result, batching parity, old-reader tolerance) into Verified facts or Superseded claims
 - [x] 7.4 Populate `verification.md` with the Requirement Adherence Audit Matrix, resolved assumptions, and verbatim execution logs

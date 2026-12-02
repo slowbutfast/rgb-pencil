@@ -150,3 +150,33 @@ export function collectGridLines(input: GridLineInput): GridLineBucket[] {
 
   return buckets;
 }
+
+/**
+ * Single-entry memo for `collectGridLines`. Lines depend only on the grid,
+ * the completed set, the view mode, the subgrid size, and the layout, so a
+ * hover-only redraw (every `pointermove`) reuses the last buckets instead of
+ * re-inking every segment. The store replaces `completedCells` with a new Set
+ * on every change, so identity is a sufficient key.
+ */
+export function createGridLineCache(
+  collect: (input: GridLineInput) => GridLineBucket[] = collectGridLines,
+): (input: GridLineInput) => GridLineBucket[] {
+  let last: GridLineInput | null = null;
+  let buckets: GridLineBucket[] = [];
+  return (input) => {
+    if (
+      last === null ||
+      last.grid !== input.grid ||
+      last.completed !== input.completed ||
+      last.mode !== input.mode ||
+      last.subgridSize !== input.subgridSize ||
+      last.cellSize !== input.cellSize ||
+      last.originX !== input.originX ||
+      last.originY !== input.originY
+    ) {
+      buckets = collect(input);
+      last = { ...input };
+    }
+    return buckets;
+  };
+}

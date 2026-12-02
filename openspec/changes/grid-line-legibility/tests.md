@@ -6,7 +6,6 @@
 - `npx vitest run src/store/__tests__/gridStore.test.ts`: `setSubgridSize` clamps `1 → 2`, `17 → 16`, rounds `4.6 → 5`, no-ops on equal value; marks dirty and triggers autosave; never dispatches a pipeline job or changes `sourceHash`; read-only tab updates state without writing.
 - `npx vitest run src/store/__tests__/projectDb.test.ts src/store/__tests__/projectLifecycle.test.ts`: `subgridSize: 8` survives save → fresh-session load; a record without the field (and one with `"abc"` / `99`) loads as `5` with no schema notice.
 - `npx vitest run src/store/__tests__/projectFile.test.ts`: export includes `subgridSize`; round trip preserves it; import rejects `40`, `1`, `"5"`, `4.5`; a pre-change fixture without the field imports as `5`.
-- `npx vitest run src/engine/__tests__/pdfExporter.test.ts`: with `subgridSize: 4` the chart and template emphasise absolute columns/rows `4, 8, …` and not `5`; with the option omitted, emphasis matches the previous every-5 output.
 - `npm test && npx tsc --noEmit`: full regression suite and type check stay green.
 
 ## Manual Verification
@@ -20,9 +19,9 @@
 - **Slider**:
   - **WHEN** scrubbing the Subgrid pill from `2` to `16` on a `96`-column grid, desktop and a `< 768px` viewport
   - **THEN** lines and axis labels move together without lag, labels never overlap, the pill never overlaps the grid's bottom row or the corner hint, and switching to Squint swaps it for the Focus pill in the same spot
-- **Persistence and export**:
-  - **WHEN** setting `N = 4`, reloading, then exporting a PDF with the template enabled
-  - **THEN** the reloaded grid still shows `4 × 4`, and both the chart pages and template pages emphasise every fourth line
+- **Persistence**:
+  - **WHEN** setting `N = 4`, reloading, then exporting and re-importing the `.rgbpencil.json` backup
+  - **THEN** both the reloaded and the imported project show `4 × 4`
 - **DPR crispness**:
   - **WHEN** viewing at DPR 1 and DPR 2 (Playwright screenshots) at `cellSize` 6 and 20
   - **THEN** grid lines are single-device-pixel crisp, `2px` subgrid lines are not blurred across three pixels, and batching produced no missing or doubled segments

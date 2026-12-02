@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { getPalette } from '../../engine/palettes';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../../types/pipeline';
 import {
   collectGridLines,
+  createGridLineCache,
   desaturateRgb,
   displayedColour,
   type GridLineBucket,
@@ -249,26 +250,45 @@ describe('collectGridLines', () => {
   });
 });
 
-describe('collectGridLines performance', () => {
-  it('inks every segment of a 96 x 72 Stripes grid in a few milliseconds', () => {
-    const grid = makeGrid(
-      96,
-      72,
-      (col, row) => [(col * 7) % 256, (row * 11) % 256, ((col + row) * 5) % 256],
-      (col, row) => [(col + row) % 5, (col * 2 + row) % 5, (col + row * 2) % 5],
-    );
-    const completed = new Set<string>();
-    for (let row = 0; row < 72; row += 3) for (let col = 0; col < 96; col += 2) completed.add(cellKey(col, row));
+describe('createGridLineCache', () => {
+  const baseInput = (grid: MatchedGrid, completed: ReadonlySet<string>) => ({
+    grid,
+    mode: 'grid' as const,
+    completed,
+    subgridSize: 5,
+    cellSize: 14,
+    ...ORIGIN,
+  });
 
-    collect(grid, { mode: 'stripes', completed, cellSize: 4 }); // warm-up
-    const samples: number[] = [];
-    for (let run = 0; run < 15; run += 1) {
-      const start = performance.now();
-      collect(grid, { mode: 'stripes', completed, cellSize: 4 });
-      samples.push(performance.now() - start);
-    }
-    samples.sort((a, b) => a - b);
-    const median = samples[Math.floor(samples.length / 2)]!;
-    expect(median).toBeLessThan(8);
+  it('reuses the buckets when nothing lines depend on has changed', () => {
+    const grid = makeGrid(6, 4, () => LIGHT);
+    const completed = new Set<string>();
+    const collectSpy = vi.fn(collectGridLines);
+    const cached = createGridLineCache(collectSpy);
+
+    const first = cached(baseInput(grid, completed));
+    // A hover-only redraw passes a fresh but equal input object.
+    const second = cached(baseInput(grid, completed));
+
+    expect(second).toBe(first);
+    expect(collectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('recomputes when the grid, completed set, mode, subgrid size, or layout changes', () => {
+    const grid = makeGrid(6, 4, () => LIGHT);
+    const completed = new Set<string>();
+    const collectSpy = vi.fn(collectGridLines);
+    const cached = createGridLineCache(collectSpy);
+    const input = baseInput(grid, completed);
+
+    cached(input);
+    cached({ ...input, grid: makeGrid(6, 4, () => LIGHT) });
+    cached({ ...input, completed: new Set([cellKey(0, 0)]) });
+    cached({ ...input, mode: 'stripes' });
+    cached({ ...input, subgridSize: 4 });
+    cached({ ...input, cellSize: 12 });
+    cached({ ...input, originX: input.originX + 1 });
+
+    expect(collectSpy).toHaveBeenCalledTimes(7);
   });
 });

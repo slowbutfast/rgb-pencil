@@ -22,13 +22,12 @@ flowchart LR
   GC -- "≤4 batched paths" --> Canvas[(2D canvas)]
   Store -- "dirty → debounced autosave" --> DB[(projectDb<br/>ProjectRecord.subgridSize?)]
   Store -- "export" --> PF[projectFile.ts<br/>.rgbpencil.json subgridSize]
-  Store -- "ExportOptions.subgridSize" --> PDF[pdfExporter.ts]
 ```
 
 ## Goals / Non-Goals
 
 **Goals:**
-- One source of truth for `N` (`state.subgridSize`) consumed by canvas lines, axis labels, and PDF.
+- One source of truth for `N` (`state.subgridSize`) consumed by canvas lines and axis labels.
 - Per-segment ink selection as a pure, canvas-free module so it can be exhaustively unit-tested.
 - Line rendering cost independent of the number of lines in `stroke()` calls (≤ 4 per frame).
 - Backward-compatible storage: no `SCHEMA_VERSION` bump, no migration.
@@ -63,17 +62,15 @@ Segments are appended (`moveTo/lineTo`) to one of four `Path2D`s chosen by `(isS
 **6. Axis label step becomes a function of `(cellSize, N)`.**
 Extracted as `axisLabelStep(cellSize, n)` in `gridCanvas.ts` (exported for tests): `≥18 → 1`, `≥12 → 2`, else smallest `k·N` with `k·N·cellSize ≥ 20`. At `N = 5` this reproduces the current output for every `cellSize ≥ 4`.
 
-**7. PDF takes `subgridSize` through `ExportOptions`.**
-`exportGuidePdf` clamps it with `normalizeSubgridSize` (absent → `5`) and threads it into the three emphasis sites. `topBar.ts` passes `state.subgridSize`. The symbol chart's default output is unchanged. The template had a pre-existing off-by-one (it emphasised `(logical + 1) % 5`, i.e. the lines after columns 4, 9, 14, while the screen emphasises the lines after 5, 10, 15); it now uses `logical % N`, so template lines match the screen. This is the one deliberate output change at the default size.
+**7. No PDF path.** The PDF export was removed on `master` in `da655ad`, so the subgrid size has no print consumer. An earlier revision of this change threaded it into `exportGuidePdf`; that was dropped when the branch was rebased.
 
-**8. Two readers for a persisted size.** `normalizeSubgridSize` (clamp + round) serves the setter and the PDF option; `storedSubgridSize` (integer in range or `5`) serves records and backups, so a corrupt stored value falls back to the default instead of being clamped into a size the user never chose.
+**8. Two readers for a persisted size.** `normalizeSubgridSize` (clamp + round) serves the setter; `storedSubgridSize` (integer in range or `5`) serves records and backups, so a corrupt stored value falls back to the default instead of being clamped into a size the user never chose.
 
 ## Risks / Trade-offs
 
-- [Per-frame cost at 96 × 72 Stripes, ~28 k segment evaluations] → measured in a unit micro-benchmark: median 5.4 ms (planned target was < 2 ms and was missed; the regression bound is 8 ms, well inside a 16 ms frame). Fallback if it ever matters: a per-cell displayed-colour/luminance cache invalidated on `grid` or `completedCells` change.
+- [Per-frame cost at 96 × 72 Stripes, ~28 k segment evaluations, measured at a 5.4 ms median] → `createGridLineCache` memoises the buckets on `(grid, completedCells, mode, subgridSize, cellSize, origin)`. Hover-only redraws (every `pointermove`) reuse them, so the full cost is paid only on paint, mode, slider, or resize. The store replaces `completedCells` with a new `Set` on every change, so identity is a sufficient key. Covered by deterministic cache tests rather than a wall-clock bound.
 - [Ink flicker while drag-painting, as edges flip dark↔light] → acceptable and correct (the cell colour itself flips); no animation is applied to lines.
 - [Batched `Path2D` unavailable in jsdom tests] → use a single context path per bucket (`beginPath` / `stroke` four times) rather than `Path2D`; jsdom canvas mocks already support that.
-- [Exporter default drift] → snapshot/assertion test that `exportGuidePdf` without `subgridSize` emphasises the same cells as before.
 - [Old app version opening a record written by the new one] → it ignores the unknown optional field; nothing breaks.
 
 ## Migration & Rollback Plan

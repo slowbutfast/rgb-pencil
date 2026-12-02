@@ -5,7 +5,7 @@ import {
 } from '../engine/opticalBlur';
 import { selectEffectiveMode, type GridStore, type GridStoreState } from '../store/gridStore';
 import { GRID_ALPHA, INK_DARK, INK_LIGHT, SUBGRID_ALPHA } from './gridLineInk';
-import { collectGridLines, desaturateRgb } from './gridLines';
+import { createGridLineCache, desaturateRgb } from './gridLines';
 import {
   cellKey,
   type CellCoord,
@@ -122,6 +122,8 @@ export function mountGridCanvas(root: HTMLElement, store: GridStore): () => void
   const blurCache: { grid: MatchedGrid | null; blurCells: number; canvas: HTMLCanvasElement | null } =
     { grid: null, blurCells: Number.NaN, canvas: null };
   let offscreenCanvas: HTMLCanvasElement | null = null;
+  // Lines are re-inked only when what they depend on changes, not on hover.
+  const gridLines = createGridLineCache();
 
   const requestFrame = (callback: FrameRequestCallback): number =>
     typeof requestAnimationFrame === 'function'
@@ -338,8 +340,9 @@ export function mountGridCanvas(root: HTMLElement, store: GridStore): () => void
 
     // Grid then subgrid lines, one segment per neighbour pair so each picks the
     // ink that contrasts with what is painted beside it; batched into one path
-    // per (tier, ink) so a frame issues at most four strokes.
-    const buckets = collectGridLines({
+    // per (tier, ink) so a frame issues at most four strokes. Cached across
+    // hover-only redraws.
+    const buckets = gridLines({
       grid,
       mode,
       completed: state.completedCells,

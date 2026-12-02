@@ -83,10 +83,12 @@ Reading taken: "width/size of the subgrids" = how many cells one subgrid block s
 | PDF output at the default size is byte-identical to today | The template drew emphasis at `(logical + 1) % 5`, i.e. after columns 4, 9, 14, while the screen emphasises after 5, 10, 15 (a pre-existing off-by-one). Matching the screen requires changing it | Template now uses `logical % N`; chart output unchanged (spec `pdf-export`, architecture decision 7) | 2026-12-02 |
 | Line inks and tier alphas should be themeable CSS tokens | The contrast floors are derived against those exact values and the blend tables are built from them; a token override could silently void them, and the tokens would be a second source of truth | Constants in `src/ui/gridLineInk.ts`; `--canvas-grid-line*` tokens simply removed | 2026-12-02 |
 | Per-frame ink computation takes under ~2 ms at the largest grid | Measured median is `5.4 ms` for `28,008` segments (96 × 72 Stripes) in jsdom/Node, after replacing per-call `Math.pow` with table lookups (`11 ms` before) | Regression bound of `8 ms`; still well inside a 16 ms frame | 2026-12-02 |
+| The subgrid size should also drive the PDF chart and template emphasis | The PDF export was removed on `master` in `da655ad` (2026-11-28) while this branch was open; there is no print consumer left | Subgrid size drives the screen and is persisted with the project and backup only; PDF work dropped in PATCH-01 | 2026-12-02 |
+| A wall-clock bound (`8 ms`) is an adequate regression test for line cost | `5.4 ms` median gives `1.5×` headroom, which a loaded CI runner can exceed; it also measured the wrong thing, since every hover redraw re-inked all lines | Lines memoised by `createGridLineCache`; deterministic cache-hit/miss tests replace the timing test (PATCH-01) | 2026-12-02 |
 
 ## Links out
 
 - `openspec/specs/interactive-pixel-grid/spec.md` — current grid-line, axis and view-mode requirements
 - `openspec/specs/squint-preview/spec.md` — Focus pill pattern being mirrored
-- `openspec/specs/pdf-export/spec.md` — "every fifth line emphasised"
+- `openspec/specs/pdf-export/spec.md` — removed on `master` in `da655ad`; was the source of the "every fifth line emphasised" fact above
 - `openspec/specs/project-storage/spec.md`, `openspec/specs/project-backup/spec.md` — record and `.rgbproj` contents
