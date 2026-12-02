@@ -372,6 +372,61 @@ describe('projectFile', () => {
   });
 });
 
+describe('projectFile subgrid size', () => {
+  it('exports the subgrid size and round-trips it through import', async () => {
+    const db = await makeDb();
+    const store = makeStore(db);
+    await store.loadImage(sampleBitmap(32, 24, 41), { name: 'sub.png' });
+    store.setCols(32);
+    store.toggleCell(1, 1);
+    store.setSubgridSize(4);
+    await store.flushNow();
+
+    const payload = await payloadFromStore(store);
+    expect(payload.subgridSize).toBe(4);
+
+    const parsed = await parseProjectFile(fileLike(JSON.stringify(payload)), codec, {
+      id: 'sub-import',
+      now: 10,
+      existingNames: [],
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.project.subgridSize).toBe(4);
+
+    const imported = await store.importProject(fileLike(JSON.stringify(payload)));
+    expect(imported).toMatchObject({ ok: true });
+    expect(store.getState().subgridSize).toBe(4);
+  });
+
+  it('rejects present-but-invalid subgrid sizes without creating a project', async () => {
+    const valid = await payloadForRejection();
+    for (const bad of [40, 1, '5', 4.5, null, Number.NaN]) {
+      const result = await parseProjectFile(
+        fileLike(JSON.stringify({ ...valid, subgridSize: bad })),
+        codec,
+        { id: 'bad-sub', now: 10, existingNames: [] },
+      );
+      expect(result.ok, String(bad)).toBe(false);
+      if (!result.ok) expect(result.message).toMatch(/subgrid/i);
+    }
+  });
+
+  it('imports pre-change files that carry no subgrid size as 5', async () => {
+    const valid = await payloadForRejection();
+    const { subgridSize: _omitted, ...legacy } = valid as ProjectFilePayload & {
+      subgridSize?: number;
+    };
+    void _omitted;
+    const result = await parseProjectFile(fileLike(JSON.stringify(legacy)), codec, {
+      id: 'legacy-sub',
+      now: 10,
+      existingNames: [],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.project.subgridSize).toBe(5);
+  });
+});
+
 /** Valid PNG signature + IHDR chunk carrying the given dimensions. */
 function pngWithIhdr(width: number, height: number): string {
   const bytes = new Uint8Array(33);

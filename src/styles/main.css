@@ -812,13 +812,16 @@ html, body {
 }
 
 .view-mode-option:focus-visible,
-.focus-input:focus-visible {
+.focus-input:focus-visible,
+.subgrid-input:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
-/* Contextual Focus pill (Squint preview only) */
-.focus-bar {
+/* Contextual Focus pill (Squint preview only) and Subgrid pill (Pixel Grid and
+   Stripes). Exactly one is visible at a time, so they share one slot. */
+.focus-bar,
+.subgrid-bar {
   position: absolute;
   bottom: 42px;
   left: 50%;
@@ -835,17 +838,29 @@ html, body {
   box-shadow: var(--shadow-pill);
 }
 
-.focus-bar[hidden] {
+.focus-bar[hidden],
+.subgrid-bar[hidden] {
   display: none;
 }
 
-.focus-end {
+.focus-end,
+.subgrid-label {
   font-size: 11.5px;
   font-weight: 500;
   color: var(--ink-muted);
 }
 
-.focus-input {
+.subgrid-value {
+  min-width: 5ch;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.focus-input,
+.subgrid-input {
   width: 140px;
   accent-color: var(--ink);
 }
@@ -945,13 +960,19 @@ html, body {
     min-height: var(--touch-min);
   }
 
-  .focus-bar {
+  .focus-bar,
+  .subgrid-bar {
     bottom: 14px;
     max-width: calc(100vw - 24px);
   }
 
-  .focus-input {
+  .focus-input,
+  .subgrid-input {
     width: 120px;
+  }
+
+  .subgrid-input {
+    padding-block: 14px;
   }
 }
 

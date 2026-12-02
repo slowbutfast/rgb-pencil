@@ -4,6 +4,8 @@ import {
   type LinearRaster,
 } from '../engine/opticalBlur';
 import { selectEffectiveMode, type GridStore, type GridStoreState } from '../store/gridStore';
+import { GRID_ALPHA, INK_DARK, INK_LIGHT, SUBGRID_ALPHA } from './gridLineInk';
+import { createGridLineCache, desaturateRgb } from './gridLines';
 import {
   cellKey,
   type CellCoord,
@@ -24,8 +26,6 @@ interface CanvasTheme {
   tick: string;
   tickMajor: string;
   tickActive: string;
-  gridLine: string;
-  gridLineMajor: string;
   border: string;
   hoverInner: string;
   hoverOuter: string;
@@ -48,8 +48,6 @@ function readTheme(element: Element): CanvasTheme {
     tick: readToken(element, '--canvas-tick', '#e5e5e5'),
     tickMajor: readToken(element, '--canvas-tick-major', '#c4c4c4'),
     tickActive: readToken(element, '--canvas-tick-active', '#171717'),
-    gridLine: readToken(element, '--canvas-grid-line', 'rgba(255, 255, 255, 0.2)'),
-    gridLineMajor: readToken(element, '--canvas-grid-line-major', 'rgba(255, 255, 255, 0.45)'),
     border: readToken(element, '--canvas-border', '#171717'),
     hoverInner: readToken(element, '--canvas-hover-inner', '#ffffff'),
     hoverOuter: readToken(element, '--canvas-hover-outer', '#171717'),
@@ -62,9 +60,29 @@ function cssRgb([r, g, b]: Rgb): string {
 }
 
 function desaturate(rgb: Rgb): string {
-  const lum = Math.round(0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]);
-  const gray = Math.round(lum * 0.42 + 132);
-  return `rgb(${gray}, ${gray}, ${gray})`;
+  return cssRgb(desaturateRgb(rgb));
+}
+
+/** Smallest label spacing, in on-screen pixels, for dense axes. */
+const MIN_DENSE_LABEL_PX = 20;
+
+/**
+ * Axis label spacing in cells: every cell on roomy grids, every 2nd on
+ * medium ones, and on dense grids the smallest multiple of the subgrid size
+ * that keeps labels at least 20px apart (so they land on subgrid lines).
+ */
+export function axisLabelStep(cellSize: number, subgridSize: number): number {
+  if (cellSize >= 18) return 1;
+  if (cellSize >= 12) return 2;
+  const n = Math.max(1, Math.round(subgridSize));
+  let step = n;
+  while (step * cellSize < MIN_DENSE_LABEL_PX) step += n;
+  return step;
+}
+
+function inkStyle(ink: 'dark' | 'light', alpha: number): string {
+  const [r, g, b] = ink === 'dark' ? INK_DARK : INK_LIGHT;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 /**
@@ -104,6 +122,8 @@ export function mountGridCanvas(root: HTMLElement, store: GridStore): () => void
   const blurCache: { grid: MatchedGrid | null; blurCells: number; canvas: HTMLCanvasElement | null } =
     { grid: null, blurCells: Number.NaN, canvas: null };
   let offscreenCanvas: HTMLCanvasElement | null = null;
+  // Lines are re-inked only when what they depend on changes, not on hover.
+  const gridLines = createGridLineCache();
 
   const requestFrame = (callback: FrameRequestCallback): number =>
     typeof requestAnimationFrame === 'function'
@@ -154,7 +174,7 @@ export function mountGridCanvas(root: HTMLElement, store: GridStore): () => void
 
   function drawAxes(grid: { cols: number; rows: number }, hovered: CellCoord | null): void {
     if (!ctx) return;
-    const labelStep = cellSize < 12 ? 5 : cellSize < 18 ? 2 : 1;
+    const labelStep = axisLabelStep(cellSize, state.subgridSize);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -318,39 +338,28 @@ export function mountGridCanvas(root: HTMLElement, store: GridStore): () => void
       }
     }
 
-    // Crisp 1px grid lines
-    ctx.strokeStyle = theme.gridLine;
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= grid.cols; x += 1) {
-      const gx = AXIS_PAD_LEFT + x * cellSize + 0.5;
+    // Grid then subgrid lines, one segment per neighbour pair so each picks the
+    // ink that contrasts with what is painted beside it; batched into one path
+    // per (tier, ink) so a frame issues at most four strokes. Cached across
+    // hover-only redraws.
+    const buckets = gridLines({
+      grid,
+      mode,
+      completed: state.completedCells,
+      subgridSize: state.subgridSize,
+      cellSize,
+      originX: AXIS_PAD_LEFT,
+      originY: AXIS_PAD_TOP,
+    });
+    for (const bucket of buckets) {
+      if (bucket.coords.length === 0) continue;
+      ctx.strokeStyle = inkStyle(bucket.ink, bucket.tier === 'grid' ? GRID_ALPHA : SUBGRID_ALPHA);
+      ctx.lineWidth = bucket.width;
       ctx.beginPath();
-      ctx.moveTo(gx, AXIS_PAD_TOP);
-      ctx.lineTo(gx, AXIS_PAD_TOP + grid.rows * cellSize);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= grid.rows; y += 1) {
-      const gy = AXIS_PAD_TOP + y * cellSize + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(AXIS_PAD_LEFT, gy);
-      ctx.lineTo(AXIS_PAD_LEFT + grid.cols * cellSize, gy);
-      ctx.stroke();
-    }
-
-    // Major 5-cell reference lines
-    ctx.strokeStyle = theme.gridLineMajor;
-    ctx.lineWidth = 1;
-    for (let x = 5; x < grid.cols; x += 5) {
-      const gx = AXIS_PAD_LEFT + x * cellSize + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(gx, AXIS_PAD_TOP);
-      ctx.lineTo(gx, AXIS_PAD_TOP + grid.rows * cellSize);
-      ctx.stroke();
-    }
-    for (let y = 5; y < grid.rows; y += 5) {
-      const gy = AXIS_PAD_TOP + y * cellSize + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(AXIS_PAD_LEFT, gy);
-      ctx.lineTo(AXIS_PAD_LEFT + grid.cols * cellSize, gy);
+      for (let i = 0; i < bucket.coords.length; i += 4) {
+        ctx.moveTo(bucket.coords[i]!, bucket.coords[i + 1]!);
+        ctx.lineTo(bucket.coords[i + 2]!, bucket.coords[i + 3]!);
+      }
       ctx.stroke();
     }
 

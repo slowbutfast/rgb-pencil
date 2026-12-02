@@ -33,6 +33,8 @@ export interface ProjectRecord {
   settings: StoredSettings;
   completedBits: Uint8Array;
   doneCount: number;
+  /** Display preference (cells per subgrid block, 2-16); absent means 5. */
+  subgridSize?: number;
 }
 
 /** Blob store keyed by project id: the lossless working bitmap plus a thumb. */

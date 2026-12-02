@@ -1,5 +1,9 @@
 import {
+  DEFAULT_SUBGRID_SIZE,
+  MAX_SUBGRID_SIZE,
+  MIN_SUBGRID_SIZE,
   PALETTE_KEYS,
+  storedSubgridSize,
   type PaletteKey,
   type WorkingBitmap,
 } from '../types/pipeline';
@@ -44,6 +48,7 @@ export interface ProjectFilePayload {
   cols: number;
   rows: number;
   sourceHash: string;
+  subgridSize: number;
   completed: string;
   bitmap: ProjectFileBitmap;
 }
@@ -139,6 +144,7 @@ export async function buildProjectFile(input: {
     cols: record.cols,
     rows: record.rows,
     sourceHash: record.sourceHash,
+    subgridSize: storedSubgridSize(record.subgridSize),
     completed: bytesToBase64(
       record.completedBits.length > 0
         ? record.completedBits
@@ -251,6 +257,16 @@ export async function parseProjectFile(
   if (!/^[0-9a-f]{1,8}$/.test(parsed.sourceHash)) {
     return { ok: false, message: 'Project source hash is invalid.' };
   }
+  const subgridSize = parsed.subgridSize;
+  if (
+    subgridSize !== undefined &&
+    (!isInteger(subgridSize) || subgridSize < MIN_SUBGRID_SIZE || subgridSize > MAX_SUBGRID_SIZE)
+  ) {
+    return {
+      ok: false,
+      message: `Subgrid size must be an integer between ${MIN_SUBGRID_SIZE} and ${MAX_SUBGRID_SIZE}.`,
+    };
+  }
   if (typeof parsed.completed !== 'string') {
     return { ok: false, message: 'The completed-cell bitset is missing.' };
   }
@@ -339,6 +355,7 @@ export async function parseProjectFile(
       palette: settings.paletteId,
     },
     completed: decodeCompleted(completedBits, cols, rows),
+    subgridSize: typeof subgridSize === 'number' ? subgridSize : DEFAULT_SUBGRID_SIZE,
   };
 
   // Reuse the same record builder as the live store.

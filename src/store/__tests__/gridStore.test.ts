@@ -704,3 +704,119 @@ describe('experimental colour filters', () => {
     expect(store.getState().filtersActive).toBe(true);
   });
 });
+
+describe('subgrid size', () => {
+  it('defaults to 5, clamps to 2..16, rounds, and ignores equal values', () => {
+    const store = createGridStore({ client: fakeClient(), storage: new MemoryStorage() });
+    expect(store.getState().subgridSize).toBe(5);
+
+    store.setSubgridSize(1);
+    expect(store.getState().subgridSize).toBe(2);
+    store.setSubgridSize(17);
+    expect(store.getState().subgridSize).toBe(16);
+    store.setSubgridSize(4.6);
+    expect(store.getState().subgridSize).toBe(5);
+    store.setSubgridSize(Number.NaN);
+    expect(store.getState().subgridSize).toBe(5);
+
+    const listener = vi.fn();
+    store.subscribe(listener);
+    listener.mockClear();
+    store.setSubgridSize(5);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('never re-runs the pipeline or changes settings and sourceHash', async () => {
+    const client = fakeClient();
+    const process = vi.spyOn(client, 'process');
+    const store = createGridStore({ client, storage: new MemoryStorage() });
+    await store.loadImage(image(320, 240));
+    const settings = store.getState().settings;
+    const hash = store.getState().grid!.sourceHash;
+    process.mockClear();
+
+    store.setSubgridSize(10);
+    await store.flushNow();
+
+    expect(process).not.toHaveBeenCalled();
+    expect(store.getState().settings).toEqual(settings);
+    expect(store.getState().grid!.sourceHash).toBe(hash);
+  });
+
+  it('does not create a project by itself, but the value is saved with the first one', async () => {
+    const db = new MemoryProjectDatabase();
+    const store = createGridStore({
+      client: fakeClient(),
+      db,
+      codec: losslessCodec(),
+      storage: new MemoryStorage(),
+      channel: null,
+      debounceMs: 5,
+    });
+    await store.loadImage(image(320, 240));
+
+    store.setSubgridSize(8);
+    await store.flushNow();
+    expect(store.getState().projectId).toBeNull();
+    expect(db.projects.size).toBe(0);
+
+    store.toggleCell(0, 0);
+    await store.flushNow();
+    const saved = await db.get(store.getState().projectId!);
+    expect(saved.ok && saved.project.subgridSize).toBe(8);
+    store.dispose();
+  });
+
+  it('marks an existing project dirty and writes it through autosave', async () => {
+    const db = new MemoryProjectDatabase();
+    const store = createGridStore({
+      client: fakeClient(),
+      db,
+      codec: losslessCodec(),
+      storage: new MemoryStorage(),
+      channel: null,
+      debounceMs: 5,
+    });
+    await store.loadImage(image(320, 240));
+    store.toggleCell(0, 0);
+    await store.flushNow();
+    const id = store.getState().projectId!;
+
+    store.setSubgridSize(12);
+    await store.flushNow();
+    const saved = await db.get(id);
+    expect(saved.ok && saved.project.subgridSize).toBe(12);
+    store.dispose();
+  });
+
+  it('updates locally but never writes in a read-only tab', async () => {
+    const denyLocks: LockManagerLike = {
+      async request(_name, _options, callback) {
+        await callback(null);
+        return undefined;
+      },
+    };
+    const db = new MemoryProjectDatabase();
+    const store = createGridStore({
+      client: fakeClient(),
+      db,
+      codec: losslessCodec(),
+      storage: new MemoryStorage(),
+      locks: denyLocks,
+      channel: null,
+      debounceMs: 5,
+    });
+    await store.loadImage(image(320, 240));
+    store.toggleCell(0, 0);
+    await store.flushNow();
+    expect(store.getState().readOnly).toBe(true);
+
+    const put = vi.spyOn(db, 'put');
+    store.setSubgridSize(9);
+    await store.flushNow();
+
+    expect(store.getState().subgridSize).toBe(9);
+    expect(put).not.toHaveBeenCalled();
+    store.dispose();
+  });
+});

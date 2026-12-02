@@ -1,4 +1,9 @@
-import { MAX_COLS, MIN_COLS, type PipelineSettings } from '../types/pipeline';
+import {
+  MAX_COLS,
+  MIN_COLS,
+  normalizeSubgridSize,
+  type PipelineSettings,
+} from '../types/pipeline';
 import { countCompletedBits, encodeCompleted } from './completedCodec';
 import type { ProjectRecord, StoredSettings } from './projectDb';
 
@@ -63,6 +68,7 @@ export interface CreateProjectInput {
   rows: number;
   settings: PipelineSettings;
   completed: ReadonlySet<string>;
+  subgridSize?: number;
 }
 
 /** Build the persisted metadata record, packing cells at the boundary. */
@@ -83,5 +89,8 @@ export function createProjectRecord(input: CreateProjectInput): ProjectRecord {
     completedBits,
     // The persisted count must match what the bitset can actually represent.
     doneCount: countCompletedBits(completedBits, cols, input.rows),
+    ...(input.subgridSize === undefined
+      ? {}
+      : { subgridSize: normalizeSubgridSize(input.subgridSize) }),
   };
 }

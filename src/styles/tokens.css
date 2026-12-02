@@ -41,8 +41,6 @@
   --canvas-tick: #e5e5e5;
   --canvas-tick-major: #c4c4c4;
   --canvas-tick-active: #171717;
-  --canvas-grid-line: rgba(255, 255, 255, 0.2);
-  --canvas-grid-line-major: rgba(255, 255, 255, 0.45);
   --canvas-border: #171717;
   --canvas-hover-inner: #ffffff;
   --canvas-hover-outer: #171717;

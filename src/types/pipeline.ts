@@ -329,6 +329,34 @@ export const MIN_BLUR_CELLS = 0;
 export const MAX_BLUR_CELLS = 1.5;
 export const DEFAULT_BLUR_CELLS = 0.75;
 
+/** Subgrid size bounds in logical cells (one value drives both axes). */
+export const MIN_SUBGRID_SIZE = 2;
+export const MAX_SUBGRID_SIZE = 16;
+export const DEFAULT_SUBGRID_SIZE = 5;
+
+/**
+ * Coerce any stored or user-provided value to a valid subgrid size: integer
+ * clamp to 2-16, anything that is not a finite number falls back to 5.
+ */
+export function normalizeSubgridSize(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_SUBGRID_SIZE;
+  return Math.min(MAX_SUBGRID_SIZE, Math.max(MIN_SUBGRID_SIZE, Math.round(value)));
+}
+
+/**
+ * Read a persisted subgrid size: only an integer in range is trusted, anything
+ * else (absent, corrupt, out of range) falls back to the default rather than
+ * being clamped to something the user never chose.
+ */
+export function storedSubgridSize(value: unknown): number {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= MIN_SUBGRID_SIZE &&
+    value <= MAX_SUBGRID_SIZE
+    ? value
+    : DEFAULT_SUBGRID_SIZE;
+}
+
 export function cellKey(col: number, row: number): string {
   return `${col},${row}`;
 }

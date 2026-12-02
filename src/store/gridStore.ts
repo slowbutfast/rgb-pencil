@@ -7,13 +7,16 @@ import {
   MAX_BLUR_CELLS,
   MAX_COLS,
   MAX_CONTRAST,
+  DEFAULT_SUBGRID_SIZE,
   MIN_BLUR_CELLS,
   MIN_COLS,
   MIN_CONTRAST,
   cellKey,
   cloneFilters,
   isDefaultFilters,
+  normalizeSubgridSize,
   parseCellKey,
+  storedSubgridSize,
   type CellCoord,
   type ColorFilters,
   type EngineClient,
@@ -127,6 +130,11 @@ export interface GridStoreState {
   viewMode: ViewMode;
   /** Transient Focus-slider radius in logical cells; never persisted. */
   blurCells: number;
+  /**
+   * Cells per emphasised subgrid block (2-16). A display preference saved with
+   * the project outside `settings`, so changing it never re-runs the matcher.
+   */
+  subgridSize: number;
   /** Transient Spacebar peek; `effectiveMode` prefers it over `viewMode`. */
   squintPeek: boolean;
   /** True while a drag-paint gesture is in flight; suppresses the Space peek. */
@@ -187,6 +195,7 @@ export interface GridStore {
   resetFilters(): Promise<ActionResult>;
   setViewMode(mode: ViewMode): void;
   setBlurCells(cells: number): void;
+  setSubgridSize(size: number): void;
   setSquintPeek(active: boolean): void;
   setPainting(active: boolean): void;
   setHovered(cell: CellCoord | null): void;
@@ -312,6 +321,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
     grid: null,
     viewMode: 'grid',
     blurCells: DEFAULT_BLUR_CELLS,
+    subgridSize: DEFAULT_SUBGRID_SIZE,
     squintPeek: false,
     painting: false,
     hoveredCell: null,
@@ -493,6 +503,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
       rows: state.grid?.rows ?? 1,
       settings,
       completed,
+      subgridSize: state.subgridSize,
     };
     return createProjectRecord(input);
   }
@@ -569,6 +580,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
           rows: grid.rows,
           settings: state.settings,
           completed: latest,
+          subgridSize: state.subgridSize,
         });
 
         if (db && image) {
@@ -706,6 +718,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
 
     commit({
       settings,
+      subgridSize: storedSubgridSize(loaded.project.subgridSize),
       ...filterFields(cloneFilters(DEFAULT_FILTERS)),
       placeholder: false,
       completedCells: new Set<string>(),
@@ -1004,6 +1017,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
         rows: state.grid.rows,
         settings,
         completed: new Set<string>(),
+        subgridSize: state.subgridSize,
       });
 
       if (db) {
@@ -1083,6 +1097,7 @@ export function createGridStore(options: GridStoreOptions): GridStore {
         const settings = fromStoredSettings(parsed.project.settings);
         commit({
           settings,
+          subgridSize: storedSubgridSize(parsed.project.subgridSize),
           ...filterFields(cloneFilters(DEFAULT_FILTERS)),
           placeholder: false,
           projectId: projectId,
@@ -1279,6 +1294,15 @@ export function createGridStore(options: GridStoreOptions): GridStore {
       const next = clamp(cells, MIN_BLUR_CELLS, MAX_BLUR_CELLS);
       if (next === state.blurCells) return;
       commit({ blurCells: next });
+    },
+
+    setSubgridSize(size) {
+      const next = normalizeSubgridSize(size);
+      if (next === state.subgridSize) return;
+      commit({ subgridSize: next });
+      // A display preference: saved with an existing project, but never the
+      // reason to create one. `afterMutation` skips read-only tabs.
+      if (projectId) afterMutation();
     },
 
     setSquintPeek(active) {
