@@ -12,7 +12,7 @@ import {
   type SourceImage,
 } from '../../types/pipeline';
 import { mountDropZone, readImageFile } from '../dropZone';
-import { mountGridCanvas } from '../gridCanvas';
+import { axisLabelStep, mountGridCanvas } from '../gridCanvas';
 import { mountInspectorSidebar } from '../inspectorSidebar';
 import { mountSettingsPopover } from '../settingsPopover';
 import { mountTopBar } from '../topBar';
@@ -1439,5 +1439,265 @@ describe('View menu tolerates pointer travel', () => {
     const bridgeRule = mainCss.match(/\.view-mode-dropdown::before\s*\{[^}]*\}/)?.[0] ?? '';
     expect(bridgeRule).toContain('top: calc(-1 * (var(--view-menu-gap) + var(--view-menu-border)))');
     expect(bridgeRule).toContain('height: calc(var(--view-menu-gap) + var(--view-menu-border))');
+  });
+});
+
+interface RecordedStroke {
+  style: string;
+  width: number;
+  points: Array<[number, number]>;
+}
+
+/** Record each stroke with the style, width, and vertices it was issued with. */
+function recordStrokes(canvas: FakeCanvas): RecordedStroke[] {
+  const strokes: RecordedStroke[] = [];
+  const context = canvas.ctx as unknown as Record<string, unknown> & {
+    beginPath: ReturnType<typeof vi.fn>;
+    moveTo: ReturnType<typeof vi.fn>;
+    lineTo: ReturnType<typeof vi.fn>;
+  };
+  let current: Array<[number, number]> = [];
+  context.beginPath.mockImplementation(() => {
+    current = [];
+  });
+  context.moveTo.mockImplementation((x: number, y: number) => {
+    current.push([x, y]);
+  });
+  context.lineTo.mockImplementation((x: number, y: number) => {
+    current.push([x, y]);
+  });
+  canvas.stroke.mockImplementation(() => {
+    strokes.push({
+      style: String(context.strokeStyle),
+      width: Number(context.lineWidth),
+      points: current,
+    });
+  });
+  return strokes;
+}
+
+const LINE_STYLE = /^rgba\((23, 23, 23|255, 255, 255), (0\.4|0\.8)\)$/;
+
+function lineStrokes(strokes: RecordedStroke[]): RecordedStroke[] {
+  return strokes.filter((stroke) => LINE_STYLE.test(stroke.style));
+}
+
+describe('Grid line rendering', () => {
+  function mountLines(store: ReturnType<typeof createGridStore>) {
+    mockStageLayout();
+    const frames = installFrameQueue();
+    const canvas = installCanvasContext();
+    const strokes = recordStrokes(canvas);
+    disposers.push(mountGridCanvas(document.body, store));
+    frames.flush();
+    return { frames, canvas, strokes };
+  }
+
+  it('issues at most four batched line strokes regardless of grid size', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    const { frames, strokes } = mountLines(store);
+
+    strokes.length = 0;
+    store.setViewMode('stripes');
+    frames.flush();
+    const lines = lineStrokes(strokes);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.length).toBeLessThanOrEqual(4);
+
+    strokes.length = 0;
+    store.setViewMode('grid');
+    frames.flush();
+    expect(lineStrokes(strokes).length).toBeLessThanOrEqual(4);
+  });
+
+  it('draws light ink over the dark fixture cells and a 2px subgrid at 15px cells', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    const { strokes } = mountLines(store);
+
+    const lines = lineStrokes(strokes);
+    expect(lines.map((line) => line.style)).toEqual([
+      'rgba(255, 255, 255, 0.4)',
+      'rgba(255, 255, 255, 0.8)',
+    ]);
+    expect(lines[0]!.width).toBe(1);
+    expect(lines[1]!.width).toBe(2);
+  });
+
+  it('moves subgrid lines when the subgrid size changes', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    const { frames, strokes } = mountLines(store);
+
+    store.setSubgridSize(4);
+    strokes.length = 0;
+    frames.flush();
+    const subgrid = lineStrokes(strokes).find((line) => line.style.endsWith('0.8)'))!;
+    const xs = new Set<number>();
+    for (let i = 0; i + 1 < subgrid.points.length; i += 2) {
+      const [x1] = subgrid.points[i]!;
+      const [x2] = subgrid.points[i + 1]!;
+      if (x1 === x2) xs.add((x1 - 34) / 15);
+    }
+    expect([...xs].sort((a, b) => a - b).slice(0, 4)).toEqual([4, 8, 12, 16]);
+    expect(xs.has(5)).toBe(false);
+  });
+
+  it('flips edge ink on the next frame when a cell is completed', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    const { frames, strokes } = mountLines(store);
+
+    expect(lineStrokes(strokes).every((line) => line.style.startsWith('rgba(255'))).toBe(true);
+
+    for (let row = 0; row < store.getState().grid!.rows; row += 1) {
+      for (let col = 0; col < store.getState().grid!.cols; col += 1) store.paintCell(col, row, true);
+    }
+    strokes.length = 0;
+    frames.flush();
+    const lines = lineStrokes(strokes);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((line) => line.style.startsWith('rgba(23'))).toBe(true);
+
+    store.resetCompleted();
+    strokes.length = 0;
+    frames.flush();
+    expect(lineStrokes(strokes).every((line) => line.style.startsWith('rgba(255'))).toBe(true);
+  });
+});
+
+describe('axisLabelStep', () => {
+  it('matches the previous 1/2/5 stepping for the default subgrid size', () => {
+    for (let cellSize = 4; cellSize <= 28; cellSize += 1) {
+      const previous = cellSize < 12 ? 5 : cellSize < 18 ? 2 : 1;
+      expect(axisLabelStep(cellSize, 5), `cellSize ${cellSize}`).toBe(previous);
+    }
+  });
+
+  it('lands dense labels on subgrid boundaries', () => {
+    expect(axisLabelStep(8, 4)).toBe(4);
+    expect(axisLabelStep(4, 2)).toBe(6);
+    expect(axisLabelStep(4, 5)).toBe(5);
+  });
+});
+
+describe('Subgrid pill', () => {
+  it('is visible in Pixel Grid and Stripes and hidden in Squint and during a peek', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    installFrameQueue();
+    disposers.push(mountTopBar(document.body, store));
+
+    const bar = byUi('subgrid-bar');
+    const input = byUi<HTMLInputElement>('subgrid-input');
+    expect(bar).not.toBeNull();
+    expect(input).not.toBeNull();
+    expect(input!.min).toBe('2');
+    expect(input!.max).toBe('16');
+    expect(input!.step).toBe('1');
+    expect(input!.getAttribute('aria-label')).toBe('Subgrid size');
+
+    expect(bar!.hidden).toBe(false);
+    expect(byUi('focus-bar')!.hidden).toBe(true);
+
+    store.setViewMode('stripes');
+    expect(bar!.hidden).toBe(false);
+
+    store.setSquintPeek(true);
+    expect(bar!.hidden).toBe(true);
+    store.setSquintPeek(false);
+    expect(bar!.hidden).toBe(false);
+
+    store.setViewMode('squint');
+    expect(bar!.hidden).toBe(true);
+    expect(byUi('focus-bar')!.hidden).toBe(false);
+  });
+
+  it('is hidden until a grid is loaded', () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = createGridStore({ client: fixedClient(), storage: new MemoryStorage() });
+    installFrameQueue();
+    disposers.push(mountTopBar(document.body, store));
+    expect(byUi('subgrid-bar')!.hidden).toBe(true);
+  });
+
+  it('scrubs the subgrid size with a live readout and aria-valuetext', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    const frames = installFrameQueue();
+    disposers.push(mountTopBar(document.body, store));
+
+    const input = byUi<HTMLInputElement>('subgrid-input')!;
+    const readout = byUi('subgrid-value')!;
+    expect(input.value).toBe('5');
+    expect(readout.textContent).toBe('5 × 5');
+    expect(input.getAttribute('aria-valuetext')).toBe('5 cells');
+
+    input.value = '8';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    frames.flush();
+    expect(store.getState().subgridSize).toBe(8);
+    expect(readout.textContent).toBe('8 × 8');
+    expect(input.getAttribute('aria-valuetext')).toBe('8 cells');
+  });
+
+  it('coalesces ten input events into one setSubgridSize call', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    const frames = installFrameQueue();
+    disposers.push(mountTopBar(document.body, store));
+    const setSubgridSize = vi.spyOn(store, 'setSubgridSize');
+    const input = byUi<HTMLInputElement>('subgrid-input')!;
+
+    for (let step = 1; step <= 10; step += 1) {
+      input.value = String(step + 2);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    expect(setSubgridSize).not.toHaveBeenCalled();
+    expect(frames.pending()).toBe(1);
+
+    frames.flush();
+    expect(setSubgridSize).toHaveBeenCalledTimes(1);
+    expect(setSubgridSize).toHaveBeenCalledWith(12);
+  });
+
+  it('does not snap the thumb back while a frame is pending', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    const frames = installFrameQueue();
+    disposers.push(mountTopBar(document.body, store));
+    const input = byUi<HTMLInputElement>('subgrid-input')!;
+
+    input.value = '9';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    store.setHovered({ col: 1, row: 1 });
+    expect(input.value).toBe('9');
+    frames.flush();
+    expect(input.value).toBe('9');
+  });
+
+  it('still lets Space peek when the slider has focus', async () => {
+    loadShell();
+    installMatchMedia(false);
+    const store = await makeStore();
+    installFrameQueue();
+    disposers.push(mountTopBar(document.body, store));
+    const input = byUi<HTMLInputElement>('subgrid-input')!;
+    input.focus();
+
+    input.dispatchEvent(spaceKey('keydown'));
+    expect(store.getState().squintPeek).toBe(true);
+    input.dispatchEvent(spaceKey('keyup'));
+    expect(store.getState().squintPeek).toBe(false);
   });
 });

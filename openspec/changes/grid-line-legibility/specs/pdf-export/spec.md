@@ -15,6 +15,10 @@ When enabled, template pages SHALL draw the grid at the configured cell size in 
 - **WHEN** a project with subgrid size `4` is exported with the template enabled
 - **THEN** template lines after absolute columns and rows `4, 8, 12, …` SHALL be emphasised and the line after column `5` SHALL NOT be
 
+#### Scenario: Template lines fall on the same boundaries as the screen
+- **WHEN** a project with the default subgrid size is exported with the template enabled
+- **THEN** template lines after absolute columns and rows `5, 10, 15, …` SHALL be emphasised, matching the on-screen subgrid lines (the previous output emphasised the lines after `4, 9, 14, …`)
+
 ## ADDED Requirements
 
 ### Requirement: Symbol chart emphasis follows the subgrid size
@@ -24,6 +28,6 @@ Symbol chart tiles SHALL emphasise the boundaries after every `N`-th absolute co
 - **WHEN** a project with subgrid size `8` is exported
 - **THEN** chart cells in absolute columns `8, 16, …` and rows `8, 16, …` SHALL use the emphasised border and cells in column `5` SHALL NOT
 
-#### Scenario: Exporter default is unchanged
+#### Scenario: Exporter default keeps the every-fifth grouping
 - **WHEN** `exportGuidePdf` is called without a subgrid size
-- **THEN** emphasis SHALL fall every `5` cells, matching the previous output
+- **THEN** chart emphasis SHALL fall on every fifth absolute column and row exactly as before

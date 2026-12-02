@@ -527,3 +527,48 @@ describe('project lifecycle', () => {
     expect(viewer.getState().saveStatus).toBe(statusBefore);
   });
 });
+
+describe('subgrid size persistence', () => {
+  it('round-trips through storage into a fresh session', async () => {
+    const db = await makeDb();
+    const first = makeStore(db);
+    await first.store.loadImage(sampleBitmap(40, 30, 31), { name: 'sub.png' });
+    first.store.toggleCell(1, 1);
+    first.store.setSubgridSize(8);
+    await first.store.flushNow();
+
+    const second = makeStore(db);
+    await expect(second.store.resumeLastProject()).resolves.toBe(true);
+    expect(second.store.getState().subgridSize).toBe(8);
+  });
+
+  it('opens records without a subgrid size, or with an invalid one, at 5', async () => {
+    const db = await makeDb();
+    const image = sampleBitmap(40, 30, 32);
+    const hash = hashFor(image);
+    await seedProject(db, 'legacy', image, hash, new Set<string>());
+    const legacy = makeStore(db);
+    await expect(legacy.store.openProject('legacy')).resolves.toBeTruthy();
+    expect(legacy.store.getState().subgridSize).toBe(5);
+    expect(legacy.store.getState().projectId).toBe('legacy');
+    expect(legacy.store.getState().banners.find((banner) => banner.id === 'notice')).toBeUndefined();
+
+    for (const [id, bad] of [['bad-high', 99], ['bad-text', 'abc']] as const) {
+      await seedProject(db, id, image, hash, new Set<string>(), {
+        subgridSize: bad as unknown as number,
+      });
+      const store = makeStore(db);
+      await store.store.openProject(id);
+      expect(store.store.getState().subgridSize).toBe(5);
+    }
+  });
+
+  it('keeps the chosen size when a new image is loaded', async () => {
+    const db = await makeDb();
+    const { store } = makeStore(db);
+    await store.loadImage(sampleBitmap(40, 30, 33), { name: 'a.png' });
+    store.setSubgridSize(7);
+    await store.loadImage(sampleBitmap(40, 30, 34), { name: 'b.png' });
+    expect(store.getState().subgridSize).toBe(7);
+  });
+});

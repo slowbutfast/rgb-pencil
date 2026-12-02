@@ -1,4 +1,4 @@
-import type { GridStore, GridStoreState } from '../store/gridStore';
+import { selectEffectiveMode, type GridStore, type GridStoreState } from '../store/gridStore';
 import {
   VIEW_MODE_LABELS,
   VIEW_MODE_ORDER,
@@ -35,6 +35,9 @@ export function mountTopBar(
   );
   const focusBar = element<HTMLElement>(root, 'focus-bar');
   const focusInput = element<HTMLInputElement>(root, 'focus-input');
+  const subgridBar = element<HTMLElement>(root, 'subgrid-bar');
+  const subgridInput = element<HTMLInputElement>(root, 'subgrid-input');
+  const subgridValue = element<HTMLElement>(root, 'subgrid-value');
   const fileInput = element<HTMLInputElement>(root, 'file-input');
   const gridMeta = element(root, 'grid-meta');
 
@@ -341,6 +344,21 @@ export function mountTopBar(
     });
   };
 
+  // --- Subgrid pill ---------------------------------------------------------
+  let pendingSubgridFrame: number | null = null;
+  let latestSubgridSize = 5;
+
+  const onSubgridInput = (): void => {
+    const value = Number(subgridInput.value);
+    if (!Number.isFinite(value)) return;
+    latestSubgridSize = value;
+    if (pendingSubgridFrame !== null) return;
+    pendingSubgridFrame = requestAnimationFrame(() => {
+      pendingSubgridFrame = null;
+      store.setSubgridSize(latestSubgridSize);
+    });
+  };
+
   // --- Hold Space to squint -------------------------------------------------
   const NON_TEXT_INPUT_TYPES = new Set([
     'range',
@@ -469,6 +487,16 @@ export function mountTopBar(
         `${Number(state.blurCells.toFixed(2))} cells`,
       );
     }
+    const showSubgridBar = grid !== null && selectEffectiveMode(state) !== 'squint';
+    subgridBar.hidden = !showSubgridBar;
+    if (showSubgridBar) {
+      // Same rule as the Focus pill: the DOM value leads until the frame lands.
+      if (pendingSubgridFrame === null) {
+        subgridInput.value = String(state.subgridSize);
+      }
+      subgridInput.setAttribute('aria-valuetext', `${state.subgridSize} cells`);
+      subgridValue.textContent = `${state.subgridSize} × ${state.subgridSize}`;
+    }
     if (state.status === 'error' && lastStatus !== 'error') pipelineDismissed = false;
     lastStatus = state.status;
     const showPipelineError = state.status === 'error' && !pipelineDismissed;
@@ -528,6 +556,7 @@ export function mountTopBar(
     option.addEventListener('click', onViewModeOptionClick),
   );
   focusInput.addEventListener('input', onFocusInput);
+  subgridInput.addEventListener('input', onSubgridInput);
   document.addEventListener('pointerdown', onDocumentPointerDown, true);
   if (hoverQuery) {
     if (typeof hoverQuery.addEventListener === 'function') {
@@ -561,6 +590,7 @@ export function mountTopBar(
       option.removeEventListener('click', onViewModeOptionClick),
     );
     focusInput.removeEventListener('input', onFocusInput);
+    subgridInput.removeEventListener('input', onSubgridInput);
     document.removeEventListener('pointerdown', onDocumentPointerDown, true);
     if (hoverQuery) {
       if (typeof hoverQuery.removeEventListener === 'function') {
@@ -576,6 +606,8 @@ export function mountTopBar(
     topBar.removeEventListener('click', onTopBarPointerClick);
     if (pendingBlurFrame !== null) cancelAnimationFrame(pendingBlurFrame);
     pendingBlurFrame = null;
+    if (pendingSubgridFrame !== null) cancelAnimationFrame(pendingSubgridFrame);
+    pendingSubgridFrame = null;
     fileInput.removeEventListener('change', onUpload);
     pipelineLine.dismiss.removeEventListener('click', onDismissPipelineError);
     saveStatus.remove();

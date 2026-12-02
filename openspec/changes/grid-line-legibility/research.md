@@ -65,13 +65,14 @@ Reading taken: "width/size of the subgrids" = how many cells one subgrid block s
 | `srgbToLinear` takes 0–255 | `Math.max(0, Math.min(255, value)) / 255` | Read `src/engine/colorMath.ts:29` | 2026-12-02 | stable |
 | Focus slider is transient, not persisted | `blurCells` documented "never persisted" | Read `GridStoreState` in `src/store/gridStore.ts` | 2026-12-02 | stable |
 | Project record has no display-preference field | `ProjectRecord` fields: id … `settings`, `completedBits`, `doneCount` | Read `src/store/projectDb.ts` | 2026-12-02 | stable |
+| Template emphasis was off by one against the screen | Old code emphasised boundaries 4, 9, 14 (`(logical+1) % 5`); new red test expecting `[0, 5, 10, 12]` failed against it | Red test run before the fix, green after (`pdfExporter.test.ts`) | 2026-12-02 | stable |
+| Batched per-tier/ink strokes render with no missing or doubled segments | Playwright screenshots at DPR 1 and 2 (`evidence/`) inspected: continuous lines at every boundary, subgrid heavier than grid, no gaps at cell corners | Visual inspection of `evidence/*.png` | 2026-12-02 | decays |
+| Older readers tolerate the extra optional record/backup field | `parseProjectFile` reads named keys only and never rejects unknown ones; `ProjectRecord` is stored whole | Read `src/store/projectFile.ts` and `projectDb.ts` | 2026-12-02 | stable |
 | `PipelineSettings` feeds the matcher | `cols, contrast, palette, dither, ditherStrength` | Read `src/types/pipeline.ts:59` | 2026-12-02 | stable |
 
 ## Unverified assumptions
 
-- **Per-frame ink computation stays under ~1 ms at 96 cols in Stripes** (~30k segments incl. luminance lookups). Cheap to check: a micro-benchmark in the test suite or a `performance.now()` probe in dev. If it fails, cache per-cell luminance (only completion changes it) — the fallback is trivial.
-- **Batching all segments into 4 paths (2 tiers × 2 inks) renders identically to per-line strokes** at DPR 1 and 2. Check with a Playwright screenshot.
-- **Readers of older project records tolerate an extra optional field** — believed true because `projectFile.ts` validates known keys and ignores the rest; confirm in the backup round-trip test.
+- _All three original assumptions were resolved during build; see Superseded claims and verification.md._
 
 ## Superseded claims
 
@@ -79,6 +80,9 @@ Reading taken: "width/size of the subgrids" = how many cells one subgrid block s
 | :--- | :--- | :--- | :--- |
 | Adaptive ink can guarantee a contrast floor against *both* neighbours of every segment | On a black / white edge no single ink contrasts with both sides; the floor is only provable when both neighbours share a colour | Floors stated for uniform neighbours; mixed edges maximise the weaker side (spec `grid-line-legibility`) | 2026-12-02 |
 | Grid-line alpha `0.35` / subgrid `0.75` give enough margin | Worst grey gives `1.727:1` / `3.146:1` — margin too thin for non-grey colours whose per-channel sRGB blend differs from a grey of equal luminance | Alpha `0.40` (`1.87:1`) / `0.80` (`3.35:1`) | 2026-12-02 |
+| PDF output at the default size is byte-identical to today | The template drew emphasis at `(logical + 1) % 5`, i.e. after columns 4, 9, 14, while the screen emphasises after 5, 10, 15 (a pre-existing off-by-one). Matching the screen requires changing it | Template now uses `logical % N`; chart output unchanged (spec `pdf-export`, architecture decision 7) | 2026-12-02 |
+| Line inks and tier alphas should be themeable CSS tokens | The contrast floors are derived against those exact values and the blend tables are built from them; a token override could silently void them, and the tokens would be a second source of truth | Constants in `src/ui/gridLineInk.ts`; `--canvas-grid-line*` tokens simply removed | 2026-12-02 |
+| Per-frame ink computation takes under ~2 ms at the largest grid | Measured median is `5.4 ms` for `28,008` segments (96 × 72 Stripes) in jsdom/Node, after replacing per-call `Math.pow` with table lookups (`11 ms` before) | Regression bound of `8 ms`; still well inside a 16 ms frame | 2026-12-02 |
 
 ## Links out
 

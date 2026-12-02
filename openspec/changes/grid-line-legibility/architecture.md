@@ -50,11 +50,12 @@ flowchart LR
 `src/ui/gridLineInk.ts` exports:
 - `relativeLuminance(rgb)` — WCAG, built on `srgbToLinear` from `colorMath.ts`.
 - `pickInk(a: Rgb, b: Rgb | null, alpha: number): 'dark' | 'light'` — composites each ink over each neighbour in sRGB (matching canvas `source-over`), takes the minimum contrast across neighbours per ink, returns the larger; ties → `'dark'`.
-- `INK_DARK`, `INK_LIGHT`, `GRID_ALPHA = 0.40`, `SUBGRID_ALPHA = 0.80` (the alphas are the contract the floors were computed against; CSS tokens mirror them for theming but `readTheme` falls back to these constants).
-A 256-entry memo keyed by quantised luminance was considered and rejected: `pickInk` depends on per-channel blending, not just luminance, and the uncached cost is ~10 k cheap calls per frame.
+- `INK_DARK`, `INK_LIGHT`, `GRID_ALPHA = 0.40`, `SUBGRID_ALPHA = 0.80` (the alphas are the contract the floors were computed against). They are constants, not CSS tokens: a theme override could silently void the floors.
+`pickInk` is table-driven: per alpha it builds, once, a `3 × 256` lookup of the weighted linear luminance each channel value takes after the ink is blended over it, so each segment costs a handful of lookups and adds instead of `Math.pow`. A memo keyed by quantised luminance was rejected because blending is per channel, not per luminance.
 
 **4. Segment enumeration produces displayed colours per neighbour, not per cell.**
-A `displayedColour(cellIndex, part)` helper returns the cell colour (Pixel Grid) or the stripe `part ∈ {0,1,2}` colour (Stripes), desaturated when the cell is completed — the same function `drawCell` uses, so line and fill can never disagree. Vertical boundaries pair `(left, part 2)` with `(right, part 0)`; horizontal boundaries in Stripes are split into three sub-segments pairing equal `part`s. `desaturate()` is refactored to return an `Rgb` (with a `cssRgb` wrapper) so both callers share it.
+`src/ui/gridLines.ts` (separate from `gridCanvas.ts` so it is testable without a canvas) exports `displayedColour(grid, cellIndex, part, done)` — the cell colour in Pixel Grid or the stripe `part ∈ {0,1,2}` colour in Stripes, desaturated when completed — and `collectGridLines(input)`, which returns the four buckets. Vertical boundaries pair `(left, part 2)` with `(right, part 0)`; horizontal boundaries in Stripes are split into three sub-segments pairing equal `part`s. `desaturateRgb()` lives there and `gridCanvas.desaturate()` is a one-line `cssRgb` wrapper over it, so fills and lines share one definition of the completed grey. Displayed colours are computed once per call into a flat array.
+Bucket snapping: grid tier `+0.5`; subgrid tier `+0.5` at 1px and `+0` at 2px (width is 2px from `cellSize ≥ 10`).
 
 **5. Batched paths: 2 tiers × 2 inks.**
 Segments are appended (`moveTo/lineTo`) to one of four `Path2D`s chosen by `(isSubgridBoundary, ink)`, then stroked grid-tier first, subgrid-tier second, then border and hover ring as today. A boundary that is a subgrid line is drawn **only** in the subgrid tier (no double stroke underneath), so its alpha is exactly the one the floor was computed for. Pixel snapping (`+0.5`) is kept.
@@ -63,11 +64,13 @@ Segments are appended (`moveTo/lineTo`) to one of four `Path2D`s chosen by `(isS
 Extracted as `axisLabelStep(cellSize, n)` in `gridCanvas.ts` (exported for tests): `≥18 → 1`, `≥12 → 2`, else smallest `k·N` with `k·N·cellSize ≥ 20`. At `N = 5` this reproduces the current output for every `cellSize ≥ 4`.
 
 **7. PDF takes `subgridSize` through `ExportOptions`.**
-`exportGuidePdf` clamps it with `normalizeSubgridSize` (absent → `5`) and threads it into the three emphasis sites. The worker/export call site passes `state.subgridSize`. Default behaviour is byte-identical to today.
+`exportGuidePdf` clamps it with `normalizeSubgridSize` (absent → `5`) and threads it into the three emphasis sites. `topBar.ts` passes `state.subgridSize`. The symbol chart's default output is unchanged. The template had a pre-existing off-by-one (it emphasised `(logical + 1) % 5`, i.e. the lines after columns 4, 9, 14, while the screen emphasises the lines after 5, 10, 15); it now uses `logical % N`, so template lines match the screen. This is the one deliberate output change at the default size.
+
+**8. Two readers for a persisted size.** `normalizeSubgridSize` (clamp + round) serves the setter and the PDF option; `storedSubgridSize` (integer in range or `5`) serves records and backups, so a corrupt stored value falls back to the default instead of being clamped into a size the user never chose.
 
 ## Risks / Trade-offs
 
-- [Per-frame cost at 96 × 72 Stripes, ~30 k segment evaluations] → measured in a unit micro-benchmark (target < 2 ms on CI); fallback is a per-cell displayed-colour/luminance cache invalidated on `grid` or `completedCells` change.
+- [Per-frame cost at 96 × 72 Stripes, ~28 k segment evaluations] → measured in a unit micro-benchmark: median 5.4 ms (planned target was < 2 ms and was missed; the regression bound is 8 ms, well inside a 16 ms frame). Fallback if it ever matters: a per-cell displayed-colour/luminance cache invalidated on `grid` or `completedCells` change.
 - [Ink flicker while drag-painting, as edges flip dark↔light] → acceptable and correct (the cell colour itself flips); no animation is applied to lines.
 - [Batched `Path2D` unavailable in jsdom tests] → use a single context path per bucket (`beginPath` / `stroke` four times) rather than `Path2D`; jsdom canvas mocks already support that.
 - [Exporter default drift] → snapshot/assertion test that `exportGuidePdf` without `subgridSize` emphasises the same cells as before.
@@ -76,4 +79,4 @@ Extracted as `axisLabelStep(cellSize, n)` in `gridCanvas.ts` (exported for tests
 ## Migration & Rollback Plan
 
 - No data migration: `subgridSize` is optional everywhere and defaults to `5`.
-- Rollback = revert the commit. Records written in the meantime keep an extra field the old reader ignores; `.rgbpencil.json` files with `subgridSize` still pass the old validator (which does not reject unknown keys — verify in task 1.x round-trip test).
+- Rollback = revert the commit. Records written in the meantime keep an extra field the old reader ignores; `.rgbpencil.json` files with `subgridSize` still pass the old validator (it reads named keys and does not reject unknown ones; confirmed by reading `parseProjectFile`).

@@ -14,10 +14,10 @@ colors:
     warning: "#b45309"
     error: "#dc2626"
   canvas:
-    gridInkDark: "#171717"       # --canvas-grid-ink-dark
-    gridInkLight: "#ffffff"      # --canvas-grid-ink-light
-    gridLineAlpha: 0.40          # --canvas-grid-line-alpha
-    subgridLineAlpha: 0.80       # --canvas-subgrid-line-alpha
+    gridInkDark: "#171717"       # INK_DARK in src/ui/gridLineInk.ts
+    gridInkLight: "#ffffff"      # INK_LIGHT in src/ui/gridLineInk.ts
+    gridLineAlpha: 0.40          # GRID_ALPHA in src/ui/gridLineInk.ts
+    subgridLineAlpha: 0.80       # SUBGRID_ALPHA in src/ui/gridLineInk.ts
 typography:
   fontFamily:
     sans: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
@@ -62,7 +62,7 @@ Grid-line colour is no longer one token: each segment picks one of two inks at a
 | Pill readout `--ink` | `#171717` | `5 × 5` value | `--surface-pill` over `--bg` | `≈ 17:1` | **PASS (AAA)** |
 | Pill label `--ink-muted` | `#525252` | `Subgrid` label | `--surface-pill` | `≈ 7.8:1` | **PASS (AAA)** |
 
-Tokens to remove: `--canvas-grid-line`, `--canvas-grid-line-major`. Tokens to add: the four `--canvas-grid-*` / `--canvas-subgrid-*` entries in the front-matter, read by `readTheme()` with the `gridLineInk.ts` constants as fallbacks. The tests assert floors against the constants, so a theme override that weakens them is a visible, deliberate act.
+Tokens removed: `--canvas-grid-line`, `--canvas-grid-line-major`. The inks and tier alphas are **not** CSS tokens: they live as constants in `src/ui/gridLineInk.ts`, because the contrast floors are a mathematical contract derived against those exact values (the blend tables are built from them) and are asserted by the unit tests. A themeable token would be a second source of truth that could silently void the floors.
 
 ---
 
@@ -117,7 +117,7 @@ Tokens to remove: `--canvas-grid-line`, `--canvas-grid-line-major`. Tokens to ad
 
 ## 7. Do's and Don'ts
 
-- **DO** read line inks and alphas from tokens with the `gridLineInk.ts` constants as fallbacks.
+- **DO** take line inks and alphas only from the constants in `gridLineInk.ts`; the floor tests are written against them.
 - **DO** compute ink from the *displayed* colour (desaturated for completed cells, stripe colour in Stripes) — the same function that paints the fill.
 - **DON'T** distinguish grid vs subgrid lines by hue, or tint lines with the channel colours.
 - **DON'T** use `globalCompositeOperation` blend modes for lines (they collapse at mid-grey).
