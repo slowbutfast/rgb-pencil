@@ -11,6 +11,15 @@ The grid exists to let someone find "column 23, row 17" on screen and then on pa
 
 Not breaking: projects and backups without a subgrid size load as `5`, which reproduces today's layout.
 
+## Deprecation note: PDF export
+
+The PDF export feature is **deprecated** (stated by the maintainer on 2026-12-02 while this change was in review). This change deliberately keeps its PDF footprint small and does not extend the feature:
+
+- **What this change still touches**: `exportGuidePdf` accepts an optional `subgridSize` so a printed chart groups cells like the screen, and the template's emphasis lines are corrected from an off-by-one (they fell after columns 4, 9, 14 instead of 5, 10, 15). Both live in `src/engine/pdfExporter.ts`, the one-line pass-through in `src/ui/topBar.ts`, the PDF tests, and the `pdf-export` delta spec.
+- **What it does not do**: add PDF options or UI, change the layout, or add any new PDF capability.
+- **If the feature is removed**: delete those pieces together with the feature; nothing outside them depends on the PDF changes (the on-screen lines, slider, and persistence are independent).
+- **Not specified**: the removal date and the replacement, if any. Record them here when decided.
+
 ## Capabilities
 
 ### New Capabilities
